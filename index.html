@@ -531,18 +531,14 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button type="button" onclick="pullAndMergeFromCloud()" id="cloud-pull-btn" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-            Pull &amp; Merge
-          </button>
-          <button type="button" onclick="saveToCloud()" id="cloud-save-btn" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-            Save to Cloud
+        <div>
+          <button type="button" onclick="syncNow()" id="cloud-sync-now-btn" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition">
+            <span>↻</span>
+            <span>Sync Now</span>
           </button>
         </div>
 
-        <p class="text-[11px] text-slate-500 dark:text-slate-400">Pull &amp; Merge unions category rules and checks timestamps before replacing raw notes. LocalStorage continues working offline.</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Auto-syncs on sign-in and after edits (2s delay). Conflicts prompt before overwriting. Offline localStorage always works.</p>
       </div>
 
       <div id="cloud-feedback" class="hidden mt-3 text-xs rounded-xl px-3 py-2"></div>
@@ -1105,6 +1101,7 @@ Total ⤵
       if (prevText !== rawText && isInitialized) {
         if (!appState.monthUpdatedAt) appState.monthUpdatedAt = {};
         appState.monthUpdatedAt[appState.activeMonth] = new Date().toISOString();
+        scheduleAutoSync();
       }
       saveStateToLocalStorage();
 
@@ -2213,9 +2210,17 @@ Total ⤵
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         const { data } = await supabaseClient.auth.getSession();
         currentCloudUser = data?.session?.user || null;
-        supabaseClient.auth.onAuthStateChange((_event, session) => {
+        if (currentCloudUser) {
+          updateCloudSyncUI();
+          pullAndMergeFromCloud({ silent: true });
+        }
+        supabaseClient.auth.onAuthStateChange((event, session) => {
+          const prevUserId = currentCloudUser?.id || null;
           currentCloudUser = session?.user || null;
           updateCloudSyncUI();
+          if (currentCloudUser && currentCloudUser.id !== prevUserId && event === 'SIGNED_IN') {
+            pullAndMergeFromCloud({ silent: true });
+          }
         });
       } catch (err) {
         console.warn('Supabase init error (continuing offline):', err);
@@ -2235,8 +2240,46 @@ Total ⤵
       document.getElementById('cloud-sync-modal-backdrop').classList.add('hidden');
     }
 
+    let autoSyncTimer = null;
+    let isSyncRunning = false;
+
+    function scheduleAutoSync() {
+      if (!supabaseClient || !currentCloudUser) return;
+      if (autoSyncTimer) clearTimeout(autoSyncTimer);
+      autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
+        if (!isSyncRunning && currentCloudUser) {
+          saveToCloud({ silent: true });
+        }
+      }, 2000);
+    }
+
+    async function syncNow() {
+      if (!supabaseClient || !currentCloudUser) {
+        setCloudFeedback('Please sign in first.', 'error');
+        return;
+      }
+      if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+      }
+      isSyncRunning = true;
+      setCloudButtonsDisabled(true);
+      updateCloudSyncUI(true);
+      try {
+        await pullAndMergeFromCloud({ silent: true });
+        if (!pendingMergeState) {
+          await saveToCloud({ silent: false });
+        }
+      } finally {
+        isSyncRunning = false;
+        setCloudButtonsDisabled(false);
+        updateCloudSyncUI();
+      }
+    }
+
     function setCloudButtonsDisabled(disabled) {
-      ['cloud-signin-btn', 'cloud-signup-btn', 'cloud-pull-btn', 'cloud-save-btn'].forEach(id => {
+      ['cloud-signin-btn', 'cloud-signup-btn', 'cloud-sync-now-btn'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.disabled = disabled;
       });
@@ -2417,9 +2460,10 @@ Total ⤵
       };
     }
 
-    async function pullAndMergeFromCloud() {
+    async function pullAndMergeFromCloud(options = {}) {
+      const silent = Boolean(options && options.silent);
       if (!supabaseClient || !currentCloudUser) {
-        setCloudFeedback('Please sign in first.', 'error');
+        if (!silent) setCloudFeedback('Please sign in first.', 'error');
         return;
       }
       ensureMetadataMaps();
@@ -2521,8 +2565,10 @@ Total ⤵
           parts.push(ruleMerge.addedCount > 0 ? `${ruleMerge.addedCount} new rule(s)` : 'rules in sync');
           if (addedOverridesCount > 0) parts.push(`${addedOverridesCount} override(s) merged`);
           const msg = `Pull & Merge complete: ${parts.join(', ')}.${overridesNote}`;
-          setCloudFeedback(msg, 'success');
-          showToast(msg);
+          if (!silent) {
+            setCloudFeedback(msg, 'success');
+            showToast(msg);
+          }
           return;
         }
 
@@ -2682,9 +2728,10 @@ Total ⤵
       showToast(msg);
     }
 
-    async function saveToCloud() {
+    async function saveToCloud(options = {}) {
+      const silent = Boolean(options && options.silent);
       if (!supabaseClient || !currentCloudUser) {
-        setCloudFeedback('Please sign in first.', 'error');
+        if (!silent) setCloudFeedback('Please sign in first.', 'error');
         return;
       }
       ensureMetadataMaps();
@@ -2758,8 +2805,10 @@ Total ⤵
 
         const overrideCount = Object.keys(appState.categoryOverrides || {}).length;
         const msg = `Saved ${monthRows.length} month(s), ${ruleRows.length} rule(s)${settingsError ? '' : `, and ${overrideCount} override(s)`} to cloud.${overridesNote}`;
-        setCloudFeedback(msg, settingsError ? 'info' : 'success');
-        showToast(`Saved ${monthRows.length} month(s) to cloud!`);
+        if (!silent) {
+          setCloudFeedback(msg, settingsError ? 'info' : 'success');
+          showToast(`Saved ${monthRows.length} month(s) to cloud!`);
+        }
       } catch (err) {
         setCloudFeedback(err.message || 'Save to cloud failed.', 'error');
       } finally {
