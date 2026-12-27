@@ -100,11 +100,6 @@
           <span class="hidden sm:inline">Cloud Sync</span>
         </button>
 
-        <button onclick="downloadStandaloneHTML()" title="Download & Share Standalone App HTML" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 transition">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-          Share App
-        </button>
-
         <button onclick="exportBackupJSON()" title="Export JSON Backup" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 transition">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           Backup
@@ -170,9 +165,8 @@
           4. Visual Summary
         </button>
       </nav>
-      <!-- Mobile Backup & Share Buttons -->
+      <!-- Mobile Backup Buttons -->
       <div class="flex md:hidden items-center gap-2 pb-2">
-        <button onclick="downloadStandaloneHTML()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">Share HTML</button>
         <button onclick="exportBackupJSON()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">Backup</button>
         <label class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer">
           Restore
@@ -190,7 +184,10 @@
             <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Local Raw Notes Input</h2>
             <p class="text-[11px] text-slate-500 dark:text-slate-400">Type or paste any notes below. New sections & edits sync live.</p>
           </div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="undo-raw-notes-btn" onclick="undoLastRawNotesAction()" class="hidden px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700 transition">
+              ↩ Undo
+            </button>
             <button onclick="loadSampleData()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-900/70 transition">
               Load Sample
             </button>
@@ -437,8 +434,12 @@
   <!-- Footer -->
   <footer class="border-t border-slate-200 dark:border-slate-800 py-4 mt-8 bg-white/60 dark:bg-slate-900/60">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-      <div>FinanceNotes | Free, private, browser-local personal finance tracker. Shareable as a single HTML file.</div>
-      <div>Indian Number Formatting (₹) & Google Calendar Plain-Text Ready</div>
+      <div>FinanceNotes &bull; Local-first personal finance tracker with optional Supabase Cloud Sync.</div>
+      <div class="flex flex-wrap items-center gap-3">
+        <span>Built by <strong class="text-slate-700 dark:text-slate-200">Rajat Kumar</strong></span>
+        <a href="https://github.com/im-Rajat/" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400 underline-offset-2 hover:underline transition">GitHub</a>
+        <a href="https://www.linkedin.com/in/imRajat/" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400 underline-offset-2 hover:underline transition">LinkedIn</a>
+      </div>
     </div>
   </footer>
 
@@ -1988,18 +1989,62 @@ Total ⤵
       showToast('Removed custom rule');
     }
 
-    function loadSampleData() {
-      document.getElementById('raw-notes-input').value = SAMPLE_GENERIC_MONTH;
+    let lastRawNotesSnapshot = null; // { monthKey, text }
+
+    function saveUndoSnapshot() {
+      const rawTextarea = document.getElementById('raw-notes-input');
+      lastRawNotesSnapshot = {
+        monthKey: appState.activeMonth,
+        text: rawTextarea.value
+      };
+      const undoBtn = document.getElementById('undo-raw-notes-btn');
+      if (undoBtn) undoBtn.classList.remove('hidden');
+    }
+
+    function undoLastRawNotesAction() {
+      if (!lastRawNotesSnapshot) return;
+      const { monthKey, text } = lastRawNotesSnapshot;
+      appState.months[monthKey] = text;
+      if (appState.monthUpdatedAt) appState.monthUpdatedAt[monthKey] = new Date().toISOString();
+      if (appState.activeMonth === monthKey) {
+        document.getElementById('raw-notes-input').value = text;
+      }
+      lastRawNotesSnapshot = null;
+      const undoBtn = document.getElementById('undo-raw-notes-btn');
+      if (undoBtn) undoBtn.classList.add('hidden');
       renderAll();
-      showToast('Loaded generic sample month');
+      scheduleAutoSync();
+      showToast(`Restored notes for "${monthKey}"`);
+    }
+
+    function loadSampleData() {
+      const rawTextarea = document.getElementById('raw-notes-input');
+      if (rawTextarea.value.trim() && rawTextarea.value !== SAMPLE_GENERIC_MONTH) {
+        if (!confirm('Replace current notes for this month with Sample Data? (You can still click Undo afterwards.)')) {
+          return;
+        }
+      }
+      saveUndoSnapshot();
+      rawTextarea.value = SAMPLE_GENERIC_MONTH;
+      renderAll();
+      scheduleAutoSync();
+      showToast('Loaded sample month — click "↩ Undo" to restore');
     }
 
     function clearRawNotes() {
+      const rawTextarea = document.getElementById('raw-notes-input');
+      if (rawTextarea.value.trim()) {
+        if (!confirm('Clear all entries for this month and start fresh? (You can still click Undo afterwards.)')) {
+          return;
+        }
+      }
+      saveUndoSnapshot();
       const monthTitle = appState.activeMonth || 'Month Year';
-      document.getElementById('raw-notes-input').value = `Payments | ${monthTitle}\n\nPrimary Credit Card ⤵\n- \n\nUPI / Digital Wallet ⤵\n- \n\nCash ⤵\n- \n\nSavings Bank Account ⤵\n- \n\nTotal ⤵\n-`;
+      rawTextarea.value = `Payments | ${monthTitle}\n\nPrimary Credit Card ⤵\n- \n\nUPI / Digital Wallet ⤵\n- \n\nCash ⤵\n- \n\nSavings Bank Account ⤵\n- \n\nTotal ⤵\n-`;
       document.getElementById('ql-section').value = 'Primary Credit Card';
       renderAll();
-      showToast('Cleared all entries. Ready to start fresh!');
+      scheduleAutoSync();
+      showToast('Cleared entries — click "↩ Undo" to restore');
     }
 
     // =========================================================================
