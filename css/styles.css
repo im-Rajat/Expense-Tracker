@@ -1,0 +1,40 @@
+    /* Custom scrollbar for clean desktop & mobile experience */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+    .tab-active {
+      border-bottom: 2px solid #4f46e5;
+      color: #4f46e5;
+    }
+    .dark .tab-active {
+      border-bottom: 2px solid #818cf8;
+      color: #818cf8;
+    }
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 7px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+      touch-action: none;
+    }
+    .col-resizer:hover,
+    .col-resizer.resizing {
+      background: rgba(99, 102, 241, 0.55);
+    }
+    #entries-table th {
+      position: relative;
+    }

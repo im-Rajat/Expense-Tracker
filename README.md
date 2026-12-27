@@ -80,9 +80,18 @@ Food / Prepaid Wallet ⤵
 ## Project Structure
 
 ```text
-index.html        # Complete standalone Expense Tracker app (UI + parser + Splitwise + Supabase sync)
-sql/schema.sql    # Supabase Postgres schema & RLS policies (includes user_settings)
-README.md         # Documentation & setup guide
+index.html          # Lean HTML layout & modals (zero build step)
+css/
+  styles.css        # Custom scrollbar, tabs & column-resizer styles
+js/
+  config.js         # App state defaults & sample month data
+  parser.js         # Math eval, pipe/legacy parser, categorizer & formatter
+  app.js            # Tabs, Quick Logger, Entries, Recycle Bin, Months & Accounts
+  cloud-sync.js     # Supabase Auth, Auto-Sync & non-destructive merge
+  splitwise.js      # Splitwise integer-paisa engine, UI & column resizer
+  init.js           # App startup & initialization
+sql/schema.sql      # Supabase Postgres schema & RLS policies (includes user_settings)
+README.md           # Documentation & setup guide
 ```
 
 > **Branch Note:** The legacy React + Firebase version is preserved on the `old-expense-tracker` branch.
