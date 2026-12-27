@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FinanceNotes | Personal Finance & Expense Parser</title>
+  <title>Expense Tracker | Personal Finance, Group Splitter &amp; Notes Sync</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -71,7 +71,7 @@
         </div>
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">FinanceNotes</h1>
+            <h1 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Expense Tracker</h1>
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Personal Expense Tracker, Group Splitter &amp; Notes Sync</p>
         </div>
@@ -312,6 +312,7 @@
                 <option value="normal">Normal</option>
                 <option value="refunded">Refunded (Money Back)</option>
                 <option value="returned">Returned (Pending Refund)</option>
+                <option value="credit">Credit / Top-Up (Wallet Load)</option>
               </select>
             </div>
             <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
@@ -629,7 +630,7 @@
   <!-- Footer -->
   <footer class="border-t border-slate-200 dark:border-slate-800 py-4 mt-8 bg-white/60 dark:bg-slate-900/60">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-      <div>FinanceNotes &bull; Local-first personal finance tracker with optional Supabase Cloud Sync.</div>
+      <div>Expense Tracker &bull; Local-first personal finance tracker with optional Supabase Cloud Sync.</div>
       <div class="flex flex-wrap items-center gap-3">
         <span>Built by <strong class="text-slate-700 dark:text-slate-200">Rajat Kumar</strong></span>
         <a href="https://github.com/im-Rajat/" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400 underline-offset-2 hover:underline transition">GitHub</a>
@@ -853,7 +854,7 @@ Cash ⤵
 - 60 | 10 Dec | Evening Tea & Snacks
 
 Meal / Food Card ⤵
-- 3,000 | Monthly Meal Allowance | Credit in Food Wallet
+- 3,000 | Monthly Meal Allowance | Credit in Food Wallet [Credit]
 
 Savings Bank Account ⤵
 - 5,000 | 5 Dec | Monthly Mutual Fund SIP
@@ -1018,7 +1019,8 @@ Total ⤵
             rawLines: [],
             items: [],
             total: 0,
-            refundedTotal: 0
+            refundedTotal: 0,
+            creditTotal: 0
           };
           sections.push(currentSection);
           continue;
@@ -1085,6 +1087,7 @@ Total ⤵
             const grossAmount = evaluateMathExpression(exprPart);
             const isRefunded = /\[refunded\]/i.test(contentAfterDash);
             const isReturned = /\[returned\]/i.test(contentAfterDash);
+            const isCredit = /\[credit\]/i.test(contentAfterDash);
 
             let cashBackOffset = 0;
             const outsideBrackets = restPart.replace(/\[[^\]]*\]/g, '');
@@ -1094,11 +1097,14 @@ Total ⤵
             }
 
             // Refunded = money received back (excluded from spend)
+            // Credit = wallet load / top-up (NOT an expense, tracked separately)
             // Returned = product sent back, refund NOT received yet (still counts in spend)
-            const netAmount = isRefunded ? 0 : Math.max(0, Math.round((grossAmount - cashBackOffset) * 100) / 100);
+            const netAmount = (isRefunded || isCredit) ? 0 : Math.max(0, Math.round((grossAmount - cashBackOffset) * 100) / 100);
 
             if (isRefunded) {
               currentSection.refundedTotal += grossAmount;
+            } else if (isCredit) {
+              currentSection.creditTotal = Math.round((currentSection.creditTotal + grossAmount) * 100) / 100;
             } else {
               currentSection.total = Math.round((currentSection.total + netAmount) * 100) / 100;
             }
@@ -1136,6 +1142,7 @@ Total ⤵
               netAmount,
               isRefunded,
               isReturned,
+              isCredit,
               date: dateStr,
               description: descStr,
               category
@@ -1152,7 +1159,7 @@ Total ⤵
       for (const sec of sections) {
         grandTotal = Math.round((grandTotal + sec.total) * 100) / 100;
         for (const item of sec.items) {
-          if (item.isRefunded) continue;
+          if (item.isRefunded || item.isCredit) continue;
 
           const displayCategory = item.category && item.category.trim() !== '' ? item.category.trim() : 'Uncategorized';
 
@@ -1237,6 +1244,10 @@ Total ⤵
         let totalLine = `- Total = ${formatINR(sec.total)}`;
         if (sec.refundedTotal > 0) {
           totalLine += ` (Excludes ${formatINR(sec.refundedTotal)} refunded)`;
+        }
+        if (sec.creditTotal > 0) {
+          const remaining = Math.round((sec.creditTotal - sec.total) * 100) / 100;
+          totalLine += ` (Credit: ${formatINR(sec.creditTotal)}, Unlogged/Rem: ${formatINR(remaining)})`;
         }
         out.push(totalLine);
         out.push('');
@@ -1708,7 +1719,8 @@ Total ⤵
               <td class="py-2.5 px-4 text-slate-900 dark:text-slate-100">
                 <div class="font-medium">${escapeHtml(item.description)}</div>
                 ${item.isRefunded ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-semibold">Refunded · Excluded</span>' : ''}
-                ${!item.isRefunded && item.isReturned ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-semibold">Returned · Pending Refund</span>' : ''}
+                ${!item.isRefunded && item.isCredit ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300 font-semibold">Credit · Top-Up</span>' : ''}
+                ${!item.isRefunded && !item.isCredit && item.isReturned ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-semibold">Returned · Pending Refund</span>' : ''}
               </td>
               <td class="py-2.5 px-4">
                 <div class="relative combo-wrapper w-48" data-combo-type="category" data-row-desc="${escapeAttr(item.description)}">
@@ -1719,8 +1731,8 @@ Total ⤵
                   <div class="combo-menu hidden absolute z-40 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"></div>
                 </div>
               </td>
-              <td class="py-2.5 px-4 text-right font-mono font-semibold ${item.isRefunded ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'} whitespace-nowrap">
-                ${formatINR(item.netAmount)}
+              <td class="py-2.5 px-4 text-right font-mono font-semibold ${item.isRefunded ? 'line-through text-slate-400' : item.isCredit ? 'text-cyan-700 dark:text-cyan-400' : 'text-slate-900 dark:text-white'} whitespace-nowrap">
+                ${item.isCredit ? '+' + formatINR(item.grossAmount) : formatINR(item.netAmount)}
               </td>
               <td class="py-2.5 px-4 text-center whitespace-nowrap">
                 <button onclick="startInlineRowEdit(${item.lineIndex})" title="Edit Entry" class="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg transition">
@@ -1766,7 +1778,7 @@ Total ⤵
       const rawTextarea = document.getElementById('raw-notes-input');
       const lines = rawTextarea.value.split(/\r?\n/);
       const oldRawLine = lines[lineIndex] || '';
-      const statusTagMatch = oldRawLine.match(/\[(refunded|returned)\]/i);
+      const statusTagMatch = oldRawLine.match(/\[(refunded|returned|credit)\]/i);
       const statusTag = statusTagMatch ? ` [${statusTagMatch[1]}]` : '';
 
       const updatedLine = newDate
@@ -1985,7 +1997,7 @@ Total ⤵
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `FinanceNotes_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `ExpenseTracker_Backup_${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2079,6 +2091,7 @@ Total ⤵
       let statusTag = '';
       if (status === 'refunded') statusTag = ' [Refunded]';
       if (status === 'returned') statusTag = ' [Returned]';
+      if (status === 'credit') statusTag = ' [Credit]';
 
       const newBullet = dateStr
         ? `- ${amountExpr} | ${dateStr} | ${descStr}${statusTag}`
