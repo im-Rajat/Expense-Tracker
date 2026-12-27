@@ -471,7 +471,7 @@
         <!-- SUBTAB: EXPENSES -->
         <div id="sw-panel-expenses" class="space-y-4">
           <form onsubmit="swHandleAddExpense(event)" class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Add Shared Expense</h3>
+            <h3 id="sw-exp-form-title" class="text-sm font-bold text-slate-900 dark:text-white">Add Shared Expense</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div>
                 <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Description</label>
@@ -518,7 +518,10 @@
             </div>
             <div class="flex items-center justify-between gap-2">
               <span id="sw-exp-error" class="text-xs text-rose-600 dark:text-rose-400"></span>
-              <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition">+ Add Expense</button>
+              <div class="flex items-center gap-2">
+                <button type="button" id="sw-exp-cancel-btn" onclick="swCancelEditExpense()" class="hidden px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                <button type="submit" id="sw-exp-submit-btn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition">+ Add Expense</button>
+              </div>
             </div>
           </form>
 
@@ -590,7 +593,7 @@
           <form onsubmit="swHandleAddMember(event)" class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-end gap-3">
             <div class="flex-1 min-w-[200px]">
               <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Add Member Name</label>
-              <input type="text" id="sw-member-name" required maxlength="50" placeholder="e.g. Rajat, Amit, Priya" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input type="text" id="sw-member-name" required maxlength="50" placeholder="e.g. Rajat, Virat, Tanisha, Kunal" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
             <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">+ Add Member</button>
           </form>
@@ -3639,6 +3642,74 @@ Total ⤵
       }
     }
 
+    let swEditingExpenseId = null;
+
+    function swResetExpenseForm() {
+      swEditingExpenseId = null;
+      document.getElementById('sw-exp-desc').value = '';
+      document.getElementById('sw-exp-amount').value = '';
+      document.getElementById('sw-exp-other-note').value = '';
+      document.getElementById('sw-exp-error').textContent = '';
+      const titleEl = document.getElementById('sw-exp-form-title');
+      if (titleEl) titleEl.textContent = 'Add Shared Expense';
+      const btnEl = document.getElementById('sw-exp-submit-btn');
+      if (btnEl) btnEl.textContent = '+ Add Expense';
+      const cancelEl = document.getElementById('sw-exp-cancel-btn');
+      if (cancelEl) cancelEl.classList.add('hidden');
+      swToggleOtherNote();
+    }
+
+    function swCancelEditExpense() {
+      swResetExpenseForm();
+      swRenderSplitInputs();
+    }
+
+    function swStartEditExpense(expenseId) {
+      const g = swGetActiveGroup();
+      if (!g) return;
+      const exp = g.expenses.find(x => x.id === expenseId && !x.deletedAt);
+      if (!exp) return;
+
+      swEditingExpenseId = expenseId;
+      document.getElementById('sw-exp-desc').value = exp.description || '';
+      document.getElementById('sw-exp-amount').value = (exp.totalAmount / 100).toFixed(2);
+      document.getElementById('sw-exp-payer').value = exp.payerId;
+      document.getElementById('sw-exp-category').value = exp.category || 'FOOD';
+      document.getElementById('sw-exp-other-note').value = exp.categoryNote || '';
+      document.getElementById('sw-exp-method').value = exp.splitMethod || 'EQUAL';
+      swToggleOtherNote();
+      swRenderSplitInputs();
+
+      // Restore exact participant selection / amounts / percentages
+      const shareMap = new Map((exp.shares || []).map(s => [s.memberId, s.amount]));
+      if (exp.splitMethod === 'EQUAL') {
+        document.querySelectorAll('.sw-eq-chk').forEach(chk => {
+          chk.checked = shareMap.has(chk.dataset.memberId);
+        });
+      } else if (exp.splitMethod === 'EXACT') {
+        document.querySelectorAll('.sw-ex-inp').forEach(inp => {
+          const amt = shareMap.get(inp.dataset.memberId) || 0;
+          inp.value = (amt / 100).toFixed(2);
+        });
+      } else if (exp.splitMethod === 'PERCENTAGE') {
+        document.querySelectorAll('.sw-pct-inp').forEach(inp => {
+          const amt = shareMap.get(inp.dataset.memberId) || 0;
+          const pct = exp.totalAmount > 0 ? ((amt / exp.totalAmount) * 100) : 0;
+          inp.value = pct.toFixed(2);
+        });
+      }
+      swUpdateSplitValidation();
+
+      const titleEl = document.getElementById('sw-exp-form-title');
+      if (titleEl) titleEl.textContent = 'Edit Shared Expense';
+      const btnEl = document.getElementById('sw-exp-submit-btn');
+      if (btnEl) btnEl.textContent = 'Save Changes';
+      const cancelEl = document.getElementById('sw-exp-cancel-btn');
+      if (cancelEl) cancelEl.classList.remove('hidden');
+
+      document.getElementById('sw-exp-form-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
     function swHandleAddExpense(e) {
       e.preventDefault();
       const errEl = document.getElementById('sw-exp-error');
@@ -3683,23 +3754,38 @@ Total ⤵
           shares = swCalcPercentageSplit(totalPaisa, inputs);
         }
 
-        g.expenses.unshift({
-          id: swUid('exp'),
-          description,
-          totalAmount: totalPaisa,
-          payerId,
-          category,
-          categoryNote: category === 'OTHER' ? categoryNote : '',
-          splitMethod,
-          shares,
-          deletedAt: null,
-          createdAt: new Date().toISOString()
-        });
-        document.getElementById('sw-exp-desc').value = '';
-        document.getElementById('sw-exp-amount').value = '';
-        document.getElementById('sw-exp-other-note').value = '';
-        swTouchAndSave(g);
-        showToast(`Added "${description}" (${swFormatPaisa(totalPaisa)})`);
+        if (swEditingExpenseId) {
+          const existing = g.expenses.find(x => x.id === swEditingExpenseId);
+          if (existing) {
+            existing.description = description;
+            existing.totalAmount = totalPaisa;
+            existing.payerId = payerId;
+            existing.category = category;
+            existing.categoryNote = category === 'OTHER' ? categoryNote : '';
+            existing.splitMethod = splitMethod;
+            existing.shares = shares;
+            existing.updatedAt = new Date().toISOString();
+          }
+          swResetExpenseForm();
+          swTouchAndSave(g);
+          showToast(`Updated "${description}" (${swFormatPaisa(totalPaisa)})`);
+        } else {
+          g.expenses.unshift({
+            id: swUid('exp'),
+            description,
+            totalAmount: totalPaisa,
+            payerId,
+            category,
+            categoryNote: category === 'OTHER' ? categoryNote : '',
+            splitMethod,
+            shares,
+            deletedAt: null,
+            createdAt: new Date().toISOString()
+          });
+          swResetExpenseForm();
+          swTouchAndSave(g);
+          showToast(`Added "${description}" (${swFormatPaisa(totalPaisa)})`);
+        }
       } catch (err) {
         errEl.textContent = err.message || 'Invalid split.';
       }
@@ -3894,6 +3980,7 @@ Total ⤵
               <div class="flex items-center gap-2 shrink-0">
                 <span class="font-mono font-bold text-slate-900 dark:text-white">${swFormatPaisa(exp.totalAmount)}</span>
                 ${firstShareBtn}
+                <button type="button" onclick="swStartEditExpense('${escapeAttr(exp.id)}')" title="Edit Expense" class="px-2 py-1 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-[11px] font-semibold">Edit</button>
                 <button type="button" onclick="swDeleteExpense('${escapeAttr(exp.id)}')" title="Delete Expense" class="px-2 py-1 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-[11px] font-semibold">Delete</button>
               </div>
             </div>
