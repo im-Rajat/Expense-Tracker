@@ -289,7 +289,7 @@
 
           <div class="lg:col-span-2">
             <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Date (Optional)</label>
-            <input type="text" id="ql-date" placeholder="e.g. 14 Dec" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <input type="date" id="ql-date" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:[color-scheme:dark]" />
           </div>
 
           <div class="lg:col-span-3">
@@ -1702,7 +1702,19 @@ Total ⤵
       e.preventDefault();
       const sectionName = document.getElementById('ql-section').value.trim();
       const amountExpr = document.getElementById('ql-amount').value.trim();
-      const dateStr = document.getElementById('ql-date').value.trim();
+      const rawDate = document.getElementById('ql-date').value.trim();
+      let dateStr = '';
+      if (rawDate) {
+        const match = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (match) {
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const day = parseInt(match[3], 10);
+          const monthIdx = parseInt(match[2], 10) - 1;
+          dateStr = (monthIdx >= 0 && monthIdx < 12) ? `${day} ${months[monthIdx]}` : rawDate;
+        } else {
+          dateStr = rawDate;
+        }
+      }
       const descStr = document.getElementById('ql-desc').value.trim();
       const catStr = document.getElementById('ql-category').value.trim();
       const status = document.getElementById('ql-status').value;
@@ -2411,51 +2423,118 @@ Total ⤵
         return;
       }
       ensureMetadataMaps();
-      const monthKey = appState.activeMonth;
-      const localText = document.getElementById('raw-notes-input').value;
+      const activeKey = appState.activeMonth;
+      appState.months[activeKey] = document.getElementById('raw-notes-input').value;
 
       setCloudFeedback('');
       setCloudButtonsDisabled(true);
       updateCloudSyncUI(true);
       try {
-        const [monthRes, rulesRes] = await Promise.all([
+        const [monthsRes, rulesRes, settingsRes] = await Promise.all([
           supabaseClient
             .from('finance_months')
             .select('month_key, raw_notes, updated_at')
-            .eq('user_id', currentCloudUser.id)
-            .eq('month_key', monthKey)
-            .maybeSingle(),
+            .eq('user_id', currentCloudUser.id),
           supabaseClient
             .from('category_rules')
             .select('keyword, category')
+            .eq('user_id', currentCloudUser.id),
+          supabaseClient
+            .from('user_settings')
+            .select('key, value')
             .eq('user_id', currentCloudUser.id)
+            .eq('key', 'category_overrides')
+            .maybeSingle()
         ]);
 
-        if (monthRes.error) throw monthRes.error;
+        if (monthsRes.error) throw monthsRes.error;
         if (rulesRes.error) throw rulesRes.error;
 
-        const ruleMerge = mergeCategoryRules(appState.customRules, rulesRes.data || []);
-        const monthMerge = pullMergeMonth(monthKey, localText, monthRes.data);
+        const cloudMonths = monthsRes.data || [];
+        let addedMonthsCount = 0;
+        let syncedMonthsCount = 0;
+        const conflictMonths = [];
 
-        // If there are no conflicts and no month prompt needed, apply cleanly right away
-        if (ruleMerge.conflicts.length === 0 && monthMerge.action !== 'prompt') {
-          appState.customRules = ruleMerge.mergedRules;
-          if (monthMerge.action === 'in_sync') {
-            appState.monthSyncedAt[monthKey] = monthMerge.cloudUpdatedAt || new Date().toISOString();
-            appState.monthSyncedText[monthKey] = localText;
+        for (const cloudRow of cloudMonths) {
+          const mKey = cloudRow.month_key;
+          if (!mKey) continue;
+          const hasLocal = Object.prototype.hasOwnProperty.call(appState.months, mKey);
+
+          if (!hasLocal) {
+            // New month created on another device -> add automatically
+            appState.months[mKey] = cloudRow.raw_notes || '';
+            appState.monthUpdatedAt[mKey] = cloudRow.updated_at || new Date().toISOString();
+            appState.monthSyncedAt[mKey] = cloudRow.updated_at || new Date().toISOString();
+            appState.monthSyncedText[mKey] = cloudRow.raw_notes || '';
+            addedMonthsCount++;
+          } else {
+            const localText = appState.months[mKey] || '';
+            const mergeResult = pullMergeMonth(mKey, localText, cloudRow);
+            if (mergeResult.action === 'in_sync') {
+              appState.monthSyncedAt[mKey] = mergeResult.cloudUpdatedAt || new Date().toISOString();
+              appState.monthSyncedText[mKey] = localText;
+              syncedMonthsCount++;
+            } else if (mergeResult.action === 'prompt') {
+              conflictMonths.push({ monthKey: mKey, monthMerge: mergeResult });
+            }
           }
+        }
+
+        // Prioritize active month first if there are conflicts
+        conflictMonths.sort((a, b) => {
+          if (a.monthKey === activeKey) return -1;
+          if (b.monthKey === activeKey) return 1;
+          return a.monthKey.localeCompare(b.monthKey);
+        });
+
+        // Merge category rules non-destructively
+        const ruleMerge = mergeCategoryRules(appState.customRules, rulesRes.data || []);
+
+        // Merge categoryOverrides non-destructively (graceful if user_settings table not created yet)
+        let addedOverridesCount = 0;
+        let overridesNote = '';
+        if (settingsRes.error) {
+          overridesNote = ' (run user_settings SQL to sync category overrides)';
+        } else if (settingsRes.data && settingsRes.data.value && typeof settingsRes.data.value === 'object') {
+          if (!appState.categoryOverrides || typeof appState.categoryOverrides !== 'object') {
+            appState.categoryOverrides = {};
+          }
+          for (const [k, v] of Object.entries(settingsRes.data.value)) {
+            if (!Object.prototype.hasOwnProperty.call(appState.categoryOverrides, k)) {
+              appState.categoryOverrides[k] = v;
+              addedOverridesCount++;
+            }
+          }
+        }
+
+        // Refresh month dropdown so newly pulled months appear immediately
+        if (addedMonthsCount > 0) refreshMonthSelector();
+
+        // If no month conflicts and no rule conflicts, apply cleanly right away
+        if (ruleMerge.conflicts.length === 0 && conflictMonths.length === 0) {
+          appState.customRules = ruleMerge.mergedRules;
           renderAll();
-          const summaryParts = [];
-          if (monthMerge.action === 'none') summaryParts.push('no cloud notes for this month');
-          else summaryParts.push('month notes already in sync');
-          summaryParts.push(ruleMerge.addedCount > 0 ? `${ruleMerge.addedCount} new rule(s) merged` : 'no new rules');
-          const msg = `Pull & Merge complete: ${summaryParts.join(', ')}.`;
+          const parts = [];
+          if (addedMonthsCount > 0) parts.push(`${addedMonthsCount} new month(s) added`);
+          else if (syncedMonthsCount > 0) parts.push(`${syncedMonthsCount} month(s) in sync`);
+          else parts.push('no cloud months yet');
+          parts.push(ruleMerge.addedCount > 0 ? `${ruleMerge.addedCount} new rule(s)` : 'rules in sync');
+          if (addedOverridesCount > 0) parts.push(`${addedOverridesCount} override(s) merged`);
+          const msg = `Pull & Merge complete: ${parts.join(', ')}.${overridesNote}`;
           setCloudFeedback(msg, 'success');
           showToast(msg);
           return;
         }
 
-        pendingMergeState = { monthKey, monthMerge, ruleMerge };
+        const primaryConflict = conflictMonths[0] || { monthKey: activeKey, monthMerge: { action: 'none' } };
+        pendingMergeState = {
+          monthKey: primaryConflict.monthKey,
+          monthMerge: primaryConflict.monthMerge,
+          remainingConflicts: conflictMonths.slice(1),
+          addedMonthsCount,
+          addedOverridesCount,
+          ruleMerge
+        };
         openMergeReviewModal(pendingMergeState);
       } catch (err) {
         setCloudFeedback(err.message || 'Pull & Merge failed.', 'error');
@@ -2536,19 +2615,28 @@ Total ⤵
     function applyMergeReview() {
       if (!pendingMergeState) return;
       ensureMetadataMaps();
-      const { monthKey, monthMerge, ruleMerge } = pendingMergeState;
+      const {
+        monthKey,
+        monthMerge,
+        ruleMerge,
+        remainingConflicts = [],
+        addedMonthsCount = 0,
+        addedOverridesCount = 0
+      } = pendingMergeState;
 
-      // Apply merged category rules with conflict resolutions
-      const mergedMap = new Map();
-      ruleMerge.mergedRules.forEach(r => mergedMap.set(r.keyword, r.category));
-      ruleMerge.conflicts.forEach((c, idx) => {
-        const chosen = document.querySelector(`input[name="rule-conflict-${idx}"]:checked`)?.value || 'local';
-        mergedMap.set(c.keyword, chosen === 'cloud' ? c.cloudCategory : c.localCategory);
-      });
-      appState.customRules = Array.from(mergedMap.entries()).map(([keyword, category]) => ({ keyword, category }));
+      // Apply merged category rules with conflict resolutions (only on first pass when conflicts exist)
+      if (ruleMerge && (ruleMerge.conflicts.length > 0 || ruleMerge.addedCount > 0)) {
+        const mergedMap = new Map();
+        ruleMerge.mergedRules.forEach(r => mergedMap.set(r.keyword, r.category));
+        ruleMerge.conflicts.forEach((c, idx) => {
+          const chosen = document.querySelector(`input[name="rule-conflict-${idx}"]:checked`)?.value || 'local';
+          mergedMap.set(c.keyword, chosen === 'cloud' ? c.cloudCategory : c.localCategory);
+        });
+        appState.customRules = Array.from(mergedMap.entries()).map(([keyword, category]) => ({ keyword, category }));
+      }
 
       // Apply month choice
-      let monthMsg = 'Kept local notes';
+      let monthMsg = `Kept local "${monthKey}"`;
       if (monthMerge.action === 'prompt') {
         const monthChoice = document.querySelector('input[name="merge-month-choice"]:checked')?.value || 'local';
         if (monthChoice === 'cloud') {
@@ -2559,14 +2647,37 @@ Total ⤵
           if (appState.activeMonth === monthKey) {
             document.getElementById('raw-notes-input').value = monthMerge.cloudText;
           }
-          monthMsg = 'Applied cloud notes';
+          monthMsg = `Applied cloud "${monthKey}"`;
         }
       }
 
+      // If another conflicting month remains, open the review modal for it next
+      if (remainingConflicts.length > 0) {
+        const nextConflict = remainingConflicts[0];
+        pendingMergeState = {
+          monthKey: nextConflict.monthKey,
+          monthMerge: nextConflict.monthMerge,
+          remainingConflicts: remainingConflicts.slice(1),
+          addedMonthsCount,
+          addedOverridesCount,
+          ruleMerge: { mergedRules: appState.customRules, addedCount: 0, conflicts: [] }
+        };
+        refreshMonthSelector();
+        renderAll();
+        openMergeReviewModal(pendingMergeState);
+        showToast(`${monthMsg}. Review next conflicting month: ${nextConflict.monthKey}`);
+        return;
+      }
+
       closeMergeReviewModal();
+      refreshMonthSelector();
       renderAll();
       updateCloudSyncUI();
-      const msg = `Merge applied: ${monthMsg}, ${ruleMerge.addedCount} new rule(s) added.`;
+      const extra = [];
+      if (addedMonthsCount > 0) extra.push(`${addedMonthsCount} new month(s) added`);
+      if (ruleMerge && ruleMerge.addedCount > 0) extra.push(`${ruleMerge.addedCount} new rule(s)`);
+      if (addedOverridesCount > 0) extra.push(`${addedOverridesCount} override(s)`);
+      const msg = `Merge applied: ${monthMsg}${extra.length ? `, ${extra.join(', ')}` : ''}.`;
       setCloudFeedback(msg, 'success');
       showToast(msg);
     }
@@ -2577,28 +2688,31 @@ Total ⤵
         return;
       }
       ensureMetadataMaps();
-      const monthKey = appState.activeMonth;
-      const rawNotes = document.getElementById('raw-notes-input').value;
+      const activeKey = appState.activeMonth;
+      appState.months[activeKey] = document.getElementById('raw-notes-input').value;
       const nowIso = new Date().toISOString();
 
       setCloudFeedback('');
       setCloudButtonsDisabled(true);
       updateCloudSyncUI(true);
       try {
-        const { error: monthError } = await supabaseClient
-          .from('finance_months')
-          .upsert(
-            {
-              user_id: currentCloudUser.id,
-              month_key: monthKey,
-              raw_notes: rawNotes,
-              updated_at: nowIso
-            },
-            { onConflict: 'user_id,month_key' }
-          );
-        if (monthError) throw monthError;
+        // 1. Upsert ALL months so every sheet syncs across laptop & mobile
+        const monthEntries = Object.entries(appState.months || {});
+        const monthRows = monthEntries.map(([mKey, rawNotes]) => ({
+          user_id: currentCloudUser.id,
+          month_key: mKey,
+          raw_notes: rawNotes || '',
+          updated_at: nowIso
+        }));
 
-        // Deduplicate custom rules by normalized keyword before upsert
+        if (monthRows.length > 0) {
+          const { error: monthError } = await supabaseClient
+            .from('finance_months')
+            .upsert(monthRows, { onConflict: 'user_id,month_key' });
+          if (monthError) throw monthError;
+        }
+
+        // 2. Deduplicate and upsert ALL custom category rules
         const rulesMap = new Map();
         for (const r of (appState.customRules || [])) {
           const kw = (r.keyword || '').trim().toLowerCase();
@@ -2618,14 +2732,34 @@ Total ⤵
           if (rulesError) throw rulesError;
         }
 
-        appState.monthUpdatedAt[monthKey] = nowIso;
-        appState.monthSyncedAt[monthKey] = nowIso;
-        appState.monthSyncedText[monthKey] = rawNotes;
+        // 3. Upsert categoryOverrides (graceful if user_settings table not created yet)
+        let overridesNote = '';
+        const { error: settingsError } = await supabaseClient
+          .from('user_settings')
+          .upsert(
+            {
+              user_id: currentCloudUser.id,
+              key: 'category_overrides',
+              value: appState.categoryOverrides || {},
+              updated_at: nowIso
+            },
+            { onConflict: 'user_id,key' }
+          );
+        if (settingsError) {
+          overridesNote = ' (run user_settings SQL once to also sync category overrides)';
+        }
+
+        for (const [mKey, rawNotes] of monthEntries) {
+          appState.monthUpdatedAt[mKey] = nowIso;
+          appState.monthSyncedAt[mKey] = nowIso;
+          appState.monthSyncedText[mKey] = rawNotes || '';
+        }
         saveStateToLocalStorage();
 
-        const msg = `Saved "${monthKey}" and ${ruleRows.length} rule(s) to cloud.`;
-        setCloudFeedback(msg, 'success');
-        showToast('Saved to cloud!');
+        const overrideCount = Object.keys(appState.categoryOverrides || {}).length;
+        const msg = `Saved ${monthRows.length} month(s), ${ruleRows.length} rule(s)${settingsError ? '' : `, and ${overrideCount} override(s)`} to cloud.${overridesNote}`;
+        setCloudFeedback(msg, settingsError ? 'info' : 'success');
+        showToast(`Saved ${monthRows.length} month(s) to cloud!`);
       } catch (err) {
         setCloudFeedback(err.message || 'Save to cloud failed.', 'error');
       } finally {
