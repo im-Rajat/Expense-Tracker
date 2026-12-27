@@ -1,8 +1,6 @@
-# FinanceNotes
+# Expense Tracker
 
-A **local-first, zero-build** personal finance notes parser and expense tracker built as a single `index.html` file — with optional **Supabase Auth + Postgres Cloud Sync**.
-
-Type plain-text monthly expense notes (with inline math like `450 + 150`), and FinanceNotes automatically parses, totals, categorizes, and visualizes everything in real time.
+A **local-first, zero-build** personal expense tracker, group bill splitter (**Splitwise**), and notes parser built as a single `index.html` file — with optional **Supabase Auth + Postgres Auto-Sync** across laptop and mobile.
 
 **Live App:** [https://im-rajat.github.io/Expense-Tracker/](https://im-rajat.github.io/Expense-Tracker/)
 
@@ -10,30 +8,50 @@ Type plain-text monthly expense notes (with inline math like `450 + 150`), and F
 
 ## Features
 
-- **Single-File & Zero Build Step** — Open `index.html` directly in a browser or host it for free on GitHub Pages / Cloudflare Pages.
-- **Live Raw Notes Parser** — Paste or type expense notes per account (Cards, UPI, Cash, Bank, etc.) with inline math expressions, dates, descriptions, and refunded items.
-- **4 Organized Tabs**
-  1. **Raw Notes & Report** — Side-by-side raw editor and auto-formatted summary report.
-  2. **Quick Logger & Entries** — Form-based quick entry logger and editable structured table.
-  3. **Category Rules & Breakdown** — Keyword-based auto-categorization rules and category totals.
-  4. **Visual Summary** — Clean breakdown and KPI overview (Grand Total, Net Total excl. CC Bill Payments, Investments & Savings, Living/Operating Spend).
-- **Multi-Month Sheets & Custom Accounts** — Manage unlimited custom accounts/wallets and switch between monthly sheets.
-- **Export-Ready Output** — Toggle between **Standard** and **Google Calendar Plain-Text** output with one-click **Copy Output**.
-- **Offline-First & Private** — Works completely offline via `localStorage`, plus **JSON Backup / Restore** and **Share Standalone HTML**.
-- **Dark Mode** — Built-in light/dark theme toggle.
+### 4 Clean Workspace Tabs
+1. **Expenses** *(default landing page)*
+   - **Quick Logger** with a native calendar date picker, custom account & category dropdowns, inline math (`450 + 150`), and **Status** selector.
+   - **Editable Entries Table** with **Account Filter Pills**, search filter, **drag-to-resize column widths** (auto-saved with one-click *Reset Widths*), and inline row editing (including status changes).
+   - **Recycle Bin** — soft-delete entries, restore back to their original month & account, permanently delete, or empty bin.
+2. **Summary**
+   - KPI cards (*Grand Total*, *Living & Operating*, *Investments & Savings*, *Top Category*), account & category distribution charts.
+   - Collapsible **Auto-Category Rules & Detailed Breakdown** panel for keyword-based categorization.
+3. **Splitwise** *(built-in group expense splitter)*
+   - Create, rename, switch, and delete groups (e.g., *Goa Trip*, *Flatmates*).
+   - **Members** management (members can only be removed when their balance is `₹0.00`).
+   - **Shared Expenses** with exact **integer-paisa math** supporting `EQUAL`, `EXACT`, and `PERCENTAGE` splits, categories, **Edit**, **Delete**, and a confirmation popup for **`+ Log Share`** (choose whose share & which account to add to your monthly notes).
+   - **Balances & Settle** — net balance per member, pairwise balances, **Simplified Debts** (greedy min-cash-flow showing transfer count saved), settlement recording, and **Export / Copy Text Ledger**.
+4. **Notes & Export**
+   - Side-by-side **Raw Notes** editor and live **Processed Report** with **Standard** / **Google Calendar Plain-Text** toggle and one-click **Copy Output**.
+   - **Confirm + `↩ Undo` guard** on *Load Sample* and *Clear All / Start Fresh*.
+
+### Smart Entry Statuses
+- **Normal** — counted in expenses as usual.
+- **Refunded (`[Refunded]`)** — money received back; excluded from totals (`₹0` net) with strikethrough and emerald badge.
+- **Returned (`[Returned]`)** — item sent back, refund **pending**; still counts in spend until flipped to *Refunded*, with amber badge.
+- **Credit / Top-Up (`[Credit]`)** — prepaid/food wallet load (e.g., Pluxee, ICICI Multi Wallet); **never** counted as an expense. Section totals show remaining/unlogged wallet credit automatically.
 
 ---
 
-## Optional Cloud Sync (Supabase Free Tier)
+## Full Cloud Auto-Sync (Supabase Free Tier)
 
-Cloud Sync is completely optional — when signed out or unconfigured, the app continues working offline with `localStorage`.
+Cloud Sync is optional — when signed out or unconfigured, everything runs offline via `localStorage` + **JSON Backup / Restore**.
 
-When connected via the **Cloud Sync** button in the top bar:
-- **Email/Password Auth** — Sign Up, Sign In, and Sign Out.
-- **Non-Destructive Merge Sync**
-  - **Category Rules (`category_rules`)**: Union merge by normalized lowercase keyword so local rules are never wiped. Conflicts prompt you to choose **Local** or **Cloud** (with *Keep All Local* / *Use All Cloud* shortcuts).
-  - **Monthly Notes (`finance_months`)**: Compares `updated_at` and local unsaved edits. When conflicts exist, opens a **Review Cloud Merge** modal with side-by-side previews, a line diff, and a **Download JSON Backup First** button instead of blindly overwriting.
-- **Row Level Security (RLS)** — All tables enforce `auth.uid() = user_id`, so each user can only access their own data.
+When signed in via the **Cloud Sync** button:
+- **Single `Sync Now` button** — pulls, merges, and pushes in one click.
+- **Auto-Pull on sign-in / app load** and **Auto-Save on edit** (2s debounce).
+- **Non-destructive conflict safety** — union-merges category rules & prompts with a **Review Cloud Merge** modal (side-by-side preview, line diff, and JSON backup download) if two devices edited the same month differently.
+- **Everything syncs across devices:**
+
+| Data | Supabase Table / Key |
+|---|---|
+| All monthly notes | `public.finance_months` |
+| Custom category rules | `public.category_rules` |
+| Manual category overrides | `public.user_settings` (`category_overrides`) |
+| Splitwise groups, expenses & settlements | `public.user_settings` (`splitwise_data`) |
+| Recycle Bin, theme, output mode, column widths & active month | `public.user_settings` (`app_preferences`) |
+
+All tables enforce **Row Level Security (`auth.uid() = user_id`)**.
 
 ---
 
@@ -49,21 +67,25 @@ Primary Credit Card ⤵
 UPI / Digital Wallet ⤵
 - 450 + 150 | 3 Dec | Groceries & Fruits
 - 350 | 4 Dec | Metro Card Recharge
+
+Food / Prepaid Wallet ⤵
+- 8,800 | Monthly Food Wallet Load [Credit]
+- 4,294 | 19 Dec | Grocery Shopping
 ```
 
-> Both the pipe format (`- ₹250 | 1 Dec | Coffee & Sandwich +`) and legacy parentheses format (`- 250 (1 Dec, Coffee & Sandwich) +`) are supported automatically. `₹` / `Rs.` symbols in amounts are handled automatically.
+> Both the pipe format (`- ₹250 | 1 Dec | Coffee & Sandwich +`) and legacy parentheses format (`- 250 (1 Dec, Coffee & Sandwich) +`) work automatically. `₹` / `Rs.` symbols in amounts are supported.
 
 ---
 
 ## Project Structure
 
 ```text
-index.html        # Complete standalone FinanceNotes app (UI + parser + Supabase sync)
-sql/schema.sql    # Supabase Postgres schema & RLS policies
+index.html        # Complete standalone Expense Tracker app (UI + parser + Splitwise + Supabase sync)
+sql/schema.sql    # Supabase Postgres schema & RLS policies (includes user_settings)
 README.md         # Documentation & setup guide
 ```
 
-> **Branch Note:** The legacy React + Firebase version of `Expense-Tracker` is archived on the `old-expense-tracker` branch.
+> **Branch Note:** The legacy React + Firebase version is preserved on the `old-expense-tracker` branch.
 
 ---
 
@@ -81,6 +103,12 @@ README.md         # Documentation & setup guide
 5. **Deploy**: Enable **GitHub Pages** (`Settings → Pages → Deploy from a branch → main / (root)`) or host on Cloudflare Pages.
 
 ### Free-Tier Tips
-- Supabase Free Tier limits built-in confirmation emails (~2/hour). For personal apps, you can either disable **Confirm email** or add your user directly under **Authentication → Users → Add user** (*Auto Confirm User*).
+- Supabase Free Tier limits built-in confirmation emails (~2/hour). For personal apps, you can turn off **Confirm email** or add your user directly under **Authentication → Users → Add user** (*Auto Confirm User*).
 - Once your personal account is created, consider turning off **Allow new users to sign up** under **Authentication → Sign In / Providers**.
 - Periodically use the in-app **Backup (JSON)** button to keep an offline copy of your data.
+
+---
+
+## Author
+
+Built by **Rajat Kumar** — [GitHub](https://github.com/im-Rajat/) · [LinkedIn](https://www.linkedin.com/in/imRajat/)
