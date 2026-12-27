@@ -1,0 +1,2629 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinanceNotes | Personal Finance & Expense Parser</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbar for clean desktop & mobile experience */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+    .tab-active {
+      border-bottom: 2px solid #4f46e5;
+      color: #4f46e5;
+    }
+    .dark .tab-active {
+      border-bottom: 2px solid #818cf8;
+      color: #818cf8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold shadow-sm">
+          ₹
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">FinanceNotes</h1>
+            <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              Free & Shareable
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Daily Expense Logger, Deterministic Note Parser & Calendar Exporter</p>
+        </div>
+      </div>
+
+      <!-- Month Selector & Global Controls -->
+      <div class="flex items-center gap-2">
+        <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-200 dark:border-slate-700">
+          <select id="month-selector" aria-label="Select Saved Month" class="bg-transparent text-xs sm:text-sm font-medium px-2.5 py-1.5 rounded-lg focus:outline-none text-slate-800 dark:text-slate-200 cursor-pointer">
+            <option value="Sample Month">Sample Month</option>
+          </select>
+          <button onclick="openNewMonthModal()" title="Create New Month" class="p-1.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg transition" aria-label="New Month">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          </button>
+          <button onclick="openRenameMonthModal()" title="Rename Current Month" class="p-1.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg transition" aria-label="Rename Month">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+          </button>
+        </div>
+
+        <button onclick="openCloudSyncModal()" id="cloud-sync-btn" title="Cloud Sync (Supabase)" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>
+          <span class="hidden sm:inline">Cloud Sync</span>
+        </button>
+
+        <button onclick="downloadStandaloneHTML()" title="Download & Share Standalone App HTML" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          Share App
+        </button>
+
+        <button onclick="exportBackupJSON()" title="Export JSON Backup" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          Backup
+        </button>
+
+        <label title="Import JSON Backup" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          Restore
+          <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+        </label>
+
+        <button onclick="toggleTheme()" id="theme-toggle" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition" aria-label="Toggle Dark Mode">
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KPI Summary Strip -->
+  <section class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Grand Total Tracked</div>
+        <div id="kpi-grand-total" class="text-xl sm:text-2xl font-bold font-mono text-slate-900 dark:text-white mt-1">₹0.00</div>
+        <div id="kpi-net-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Across all active wallets & cards</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Living & Operating</div>
+        <div id="kpi-living-total" class="text-xl sm:text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1">₹0.00</div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Food, travel, bills, household & wallet</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Investments & Savings</div>
+        <div id="kpi-invest-total" class="text-xl sm:text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">₹0.00</div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">SIPs, Groww & wealth allocations</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Top Expense Category</div>
+        <div id="kpi-top-category" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-1 truncate">None</div>
+        <div id="kpi-top-category-amt" class="text-xs font-mono text-amber-600 dark:text-amber-400 mt-1">₹0.00</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace Tabs -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 flex-1 flex flex-col">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 mb-5">
+      <nav class="flex gap-1 sm:gap-4 overflow-x-auto" aria-label="Workspace Views">
+        <button onclick="switchTab('parser')" id="tab-btn-parser" class="tab-active px-3 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition">
+          1. Raw Notes & Report
+        </button>
+        <button onclick="switchTab('quicklog')" id="tab-btn-quicklog" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+          2. Quick Logger & Entries
+        </button>
+        <button onclick="switchTab('categories')" id="tab-btn-categories" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+          3. Category Rules & Breakdown
+        </button>
+        <button onclick="switchTab('analytics')" id="tab-btn-analytics" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+          4. Visual Summary
+        </button>
+      </nav>
+      <!-- Mobile Backup & Share Buttons -->
+      <div class="flex md:hidden items-center gap-2 pb-2">
+        <button onclick="downloadStandaloneHTML()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">Share HTML</button>
+        <button onclick="exportBackupJSON()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">Backup</button>
+        <label class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer">
+          Restore
+          <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+        </label>
+      </div>
+    </div>
+
+    <!-- TAB 1: RAW NOTES PARSER & FORMATTED OUTPUT -->
+    <div id="view-parser" class="grid grid-cols-1 lg:grid-cols-2 gap-5 flex-1">
+      <!-- Left Column: Raw Notes Input -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Local Raw Notes Input</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Type or paste any notes below. New sections & edits sync live.</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="loadSampleData()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-900/70 transition">
+              Load Sample
+            </button>
+            <button onclick="clearRawNotes()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60 transition">
+              Clear All / Start Fresh
+            </button>
+          </div>
+        </div>
+
+        <textarea id="raw-notes-input" spellcheck="false" placeholder="Paste or type your Payments | Month Year notes here..." class="w-full flex-1 min-h-[460px] p-4 font-mono text-xs sm:text-[13px] leading-relaxed bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none resize-y"></textarea>
+
+        <div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <span>Supports inline math (e.g. 450 + 150), commas (5,000), [Refunded], & custom accounts</span>
+          <span id="parsed-item-count" class="font-semibold text-indigo-600 dark:text-indigo-400">0 items parsed</span>
+        </div>
+      </div>
+
+      <!-- Right Column: Processed Report Output -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Processed Report</h2>
+            <div class="inline-flex rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5">
+              <button onclick="setOutputMode('normal')" id="btn-mode-normal" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition">
+                Standard
+              </button>
+              <button onclick="setOutputMode('calendar')" id="btn-mode-calendar" class="px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 dark:text-slate-400 transition">
+                Calendar Plain-Text
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button onclick="copyProcessedOutput()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+              <span id="copy-btn-label">Copy Output</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Calendar Mode Toolbar (Visible when Calendar Plain-Text is selected) -->
+        <div id="calendar-toolbar" class="hidden px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-medium text-amber-800 dark:text-amber-300">Google Calendar Safe Mode (No Markdown, No Em-Dashes)</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-900 dark:text-amber-200">
+              <input type="checkbox" id="compact-calendar-toggle" onchange="renderAll()" class="rounded text-indigo-600 focus:ring-indigo-500" />
+              <span>Compact Categories</span>
+            </label>
+            <span id="char-counter-badge" class="font-mono font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
+              0 / 8,192 chars
+            </span>
+          </div>
+        </div>
+
+        <pre id="processed-output-box" class="w-full flex-1 min-h-[460px] p-4 font-mono text-xs sm:text-[13px] leading-relaxed bg-slate-50/40 dark:bg-slate-950/60 text-slate-800 dark:text-slate-200 overflow-auto whitespace-pre-wrap select-all"></pre>
+      </div>
+    </div>
+
+    <!-- TAB 2: QUICK LOGGER & STRUCTURED ENTRIES -->
+    <div id="view-quicklog" class="hidden space-y-5">
+      <!-- Quick Add Form -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Quick Add Daily Expense or Entry</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Pick or type any account name. Category auto-detects from description or stays blank if unknown.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openManageAccountsModal()" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              Manage Accounts
+            </button>
+            <button onclick="openNewAccountModal()" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition">
+              + New Account
+            </button>
+          </div>
+        </div>
+
+        <form onsubmit="handleQuickAdd(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+          <div class="lg:col-span-3">
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Account / Wallet (Select or Type)</label>
+            <div class="relative combo-wrapper" data-combo-type="account">
+              <input type="text" id="ql-section" required autocomplete="off" onfocus="openComboMenu(this)" oninput="filterComboMenu(this)" placeholder="Select or type account..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="button" tabindex="-1" onclick="toggleComboMenu(this)" aria-label="Toggle Account List" class="absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </button>
+              <div class="combo-menu hidden absolute z-40 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Amount or Math (₹)</label>
+            <input type="text" id="ql-amount" required placeholder="e.g. 250 or 450 + 150" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-mono text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Date (Optional)</label>
+            <input type="text" id="ql-date" placeholder="e.g. 14 Dec" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div class="lg:col-span-3">
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Description</label>
+            <input type="text" id="ql-desc" oninput="handleQuickDescInput()" required placeholder="e.g. Coffee & Sandwich" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div class="lg:col-span-2">
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Category</label>
+              <span id="ql-cat-badge" class="text-[10px] font-medium text-slate-400">Auto / Blank</span>
+            </div>
+            <div class="relative combo-wrapper" data-combo-type="category">
+              <input type="text" id="ql-category" autocomplete="off" onfocus="openComboMenu(this)" oninput="handleQuickCatManualEdit(); filterComboMenu(this);" placeholder="Blank if unknown" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-3 pr-8 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="button" tabindex="-1" onclick="toggleComboMenu(this)" aria-label="Toggle Category List" class="absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </button>
+              <div class="combo-menu hidden absolute z-40 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"></div>
+            </div>
+          </div>
+
+          <div class="sm:col-span-2 lg:col-span-12 flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-medium text-slate-600 dark:text-slate-400">Status:</label>
+              <select id="ql-status" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="normal">Normal</option>
+                <option value="refunded">[Refunded]</option>
+                <option value="returned">[Returned]</option>
+              </select>
+            </div>
+            <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              + Add Entry to Notes
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Structured Entries Table with Inline Editing -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Parsed Line Items (Fully Editable)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Edit any entry inline, assign categories to blank items, or delete rows. Syncs directly with Raw Notes.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="text" id="entries-search" oninput="renderEntriesTable()" placeholder="Filter items..." class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th class="py-3 px-4">Account</th>
+                <th class="py-3 px-4">Date</th>
+                <th class="py-3 px-4">Description</th>
+                <th class="py-3 px-4">Category (Blank if Unknown)</th>
+                <th class="py-3 px-4 text-right">Amount / Math</th>
+                <th class="py-3 px-4 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="entries-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: CATEGORY RULES & BREAKDOWN -->
+    <div id="view-categories" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Category Totals Card -->
+      <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Dynamic Category Breakdown</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Generated dynamically from active items in your current month.</p>
+          </div>
+        </div>
+        <div id="category-breakdown-cards" class="space-y-3"></div>
+      </div>
+
+      <!-- Custom Keyword Rules Manager -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Auto-Categorization Rules</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Teach the parser custom keywords so future months categorize automatically.</p>
+
+          <form onsubmit="addCustomKeywordRule(event)" class="mt-4 space-y-2.5">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Keyword (Case-insensitive)</label>
+              <input type="text" id="rule-keyword" required placeholder="e.g. coffee or metro" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Target Category</label>
+              <div class="relative combo-wrapper" data-combo-type="category">
+                <input type="text" id="rule-category" autocomplete="off" onfocus="openComboMenu(this)" oninput="filterComboMenu(this)" required placeholder="e.g. Food & Dining" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-3 pr-8 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <button type="button" tabindex="-1" onclick="toggleComboMenu(this)" aria-label="Toggle Category List" class="absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div class="combo-menu hidden absolute z-40 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"></div>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+              Save Keyword Rule
+            </button>
+          </form>
+
+          <div class="mt-5">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Your Saved Custom Rules</h3>
+            <div id="custom-rules-list" class="space-y-1.5 max-h-60 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: VISUAL SUMMARY -->
+    <div id="view-analytics" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Account Distribution -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <h2 class="text-base font-bold text-slate-900 dark:text-white mb-1">Account & Payment Mode Distribution</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Share of total outflow across credit cards, wallets, cash, and bank accounts.</p>
+        <div id="account-bars-container" class="space-y-3.5"></div>
+      </div>
+
+      <!-- Category Distribution -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <h2 class="text-base font-bold text-slate-900 dark:text-white mb-1">Category Share Breakdown</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Where your money went this month by expense category.</p>
+        <div id="category-bars-container" class="space-y-3.5"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 dark:border-slate-800 py-4 mt-8 bg-white/60 dark:bg-slate-900/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <div>FinanceNotes | Free, private, browser-local personal finance tracker. Shareable as a single HTML file.</div>
+      <div>Indian Number Formatting (₹) & Google Calendar Plain-Text Ready</div>
+    </div>
+  </footer>
+
+  <!-- Modal for Creating New Month, Renaming Month, or Adding Account -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-xl">
+      <h3 id="modal-title" class="text-base font-bold text-slate-900 dark:text-white">Create New Month</h3>
+      <p id="modal-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Start a fresh monthly log pre-configured with standard account sections.</p>
+      <div class="mt-4 space-y-3">
+        <input type="text" id="modal-input" placeholder="e.g. January 2027" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <label id="modal-copy-accounts-wrapper" class="hidden flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input type="checkbox" id="modal-copy-accounts" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+          <span>Carry over current month's account headers (with empty entries)</span>
+        </label>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+        <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal for Managing / Renaming / Reordering / Deleting Accounts -->
+  <div id="accounts-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 border border-slate-200 dark:border-slate-800 shadow-xl">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Manage Account & Wallet Sections</h3>
+        <button onclick="closeAccountsModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold px-2">x</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Rename, reorder, or remove sections in your current month. Changes sync directly with your notes.</p>
+      <div id="manage-accounts-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+      <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+        <input type="text" id="new-account-inline-input" placeholder="Add another account name..." class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button onclick="addAccountFromManager()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal for Supabase Cloud Sync -->
+  <div id="cloud-sync-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Cloud Sync</h3>
+          <span id="cloud-status-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Offline</span>
+        </div>
+        <button onclick="closeCloudSyncModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold px-2" aria-label="Close Cloud Sync">x</button>
+      </div>
+
+      <!-- Unconfigured Notice -->
+      <div id="cloud-unconfigured-panel" class="hidden space-y-3">
+        <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200 space-y-1.5">
+          <p class="font-semibold">Supabase is not configured yet.</p>
+          <p>Set <code class="font-mono bg-amber-100 dark:bg-amber-900/60 px-1 rounded">SUPABASE_URL</code> and <code class="font-mono bg-amber-100 dark:bg-amber-900/60 px-1 rounded">SUPABASE_ANON_KEY</code> in <code class="font-mono">index.html</code>, and run <code class="font-mono">sql/schema.sql</code> in Supabase SQL Editor.</p>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Your data stays safe in localStorage and JSON Backup/Restore works offline.</p>
+      </div>
+
+      <!-- Signed Out Panel (Email / Password Auth) -->
+      <div id="cloud-auth-panel" class="hidden space-y-3">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Sign in to sync your monthly notes and custom category rules across devices. Offline localStorage always keeps working.</p>
+        <form onsubmit="handleCloudSignIn(event)" class="space-y-2.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Email</label>
+            <input type="email" id="cloud-email" required autocomplete="email" placeholder="you@example.com" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password</label>
+            <input type="password" id="cloud-password" required autocomplete="current-password" minlength="6" placeholder="••••••••" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="submit" id="cloud-signin-btn" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">Sign In</button>
+            <button type="button" onclick="handleCloudSignUp()" id="cloud-signup-btn" class="flex-1 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition">Sign Up</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Signed In Panel (Pull & Merge / Save to Cloud) -->
+      <div id="cloud-sync-panel" class="hidden space-y-4">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Signed in as</div>
+            <div id="cloud-user-email" class="text-xs font-semibold text-slate-900 dark:text-white truncate"></div>
+          </div>
+          <button type="button" onclick="handleCloudSignOut()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition whitespace-nowrap">Sign Out</button>
+        </div>
+
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 space-y-1 px-0.5">
+          <div class="flex justify-between">
+            <span>Active month:</span>
+            <span id="cloud-active-month" class="font-semibold text-slate-700 dark:text-slate-200"></span>
+          </div>
+          <div class="flex justify-between">
+            <span>Local updated:</span>
+            <span id="cloud-local-updated" class="font-mono text-slate-700 dark:text-slate-300">Not edited</span>
+          </div>
+          <div class="flex justify-between">
+            <span>Last synced:</span>
+            <span id="cloud-last-synced" class="font-mono text-slate-700 dark:text-slate-300">Never</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button type="button" onclick="pullAndMergeFromCloud()" id="cloud-pull-btn" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Pull &amp; Merge
+          </button>
+          <button type="button" onclick="saveToCloud()" id="cloud-save-btn" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            Save to Cloud
+          </button>
+        </div>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Pull &amp; Merge unions category rules and checks timestamps before replacing raw notes. LocalStorage continues working offline.</p>
+      </div>
+
+      <div id="cloud-feedback" class="hidden mt-3 text-xs rounded-xl px-3 py-2"></div>
+    </div>
+  </div>
+
+  <!-- Modal for Non-Destructive Merge Review (Month Diff & Rule Conflicts) -->
+  <div id="merge-review-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full p-5 border border-slate-200 dark:border-slate-800 shadow-xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Review Cloud Merge</h3>
+        <button onclick="closeMergeReviewModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold px-2" aria-label="Close Merge Review">x</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Differences were found between your local data and the cloud. Choose what to keep before applying changes.</p>
+
+      <div class="flex-1 overflow-y-auto space-y-4 pr-1">
+        <!-- Month Raw Notes Diff Section -->
+        <div id="merge-month-section" class="hidden space-y-2.5 p-3.5 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-900 dark:text-white">Month Notes: <span id="merge-month-title" class="text-indigo-600 dark:text-indigo-400"></span></div>
+              <div id="merge-month-reason" class="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5"></div>
+            </div>
+            <button type="button" onclick="exportBackupJSON()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+              Download JSON Backup First
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+            <label class="flex items-start gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer">
+              <input type="radio" name="merge-month-choice" value="local" checked class="mt-0.5 text-indigo-600 focus:ring-indigo-500" />
+              <div>
+                <div class="font-semibold text-slate-900 dark:text-white">Keep Local Notes</div>
+                <div id="merge-local-meta" class="text-slate-500 dark:text-slate-400"></div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer">
+              <input type="radio" name="merge-month-choice" value="cloud" class="mt-0.5 text-indigo-600 focus:ring-indigo-500" />
+              <div>
+                <div class="font-semibold text-slate-900 dark:text-white">Use Cloud Notes</div>
+                <div id="merge-cloud-meta" class="text-slate-500 dark:text-slate-400"></div>
+              </div>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Local Preview</div>
+              <pre id="merge-local-preview" class="font-mono text-[10px] leading-relaxed p-2 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 max-h-40 overflow-auto whitespace-pre-wrap text-slate-700 dark:text-slate-300"></pre>
+            </div>
+            <div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Cloud Preview</div>
+              <pre id="merge-cloud-preview" class="font-mono text-[10px] leading-relaxed p-2 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 max-h-40 overflow-auto whitespace-pre-wrap text-slate-700 dark:text-slate-300"></pre>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Line Diff (Cloud vs Local)</div>
+            <pre id="merge-line-diff" class="font-mono text-[10px] leading-relaxed p-2 rounded-lg bg-slate-900 text-slate-200 border border-slate-700 max-h-32 overflow-auto whitespace-pre-wrap"></pre>
+          </div>
+        </div>
+
+        <!-- Category Rules Conflict Section -->
+        <div id="merge-rules-section" class="hidden space-y-2.5 p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/40 dark:bg-indigo-950/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-900 dark:text-white">Category Rule Conflicts</div>
+              <div id="merge-rules-summary" class="text-[11px] text-indigo-800 dark:text-indigo-300 mt-0.5"></div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="setAllRuleChoices('local')" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-200">Keep All Local</button>
+              <button type="button" onclick="setAllRuleChoices('cloud')" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-200">Use All Cloud</button>
+            </div>
+          </div>
+          <div id="merge-rules-conflict-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+        <button type="button" onclick="closeMergeReviewModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+        <button type="button" onclick="applyMergeReview()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition">Apply Merge</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GENERIC SAMPLE DATA & STORAGE STATE (NO PERSONAL DATA)
+    // =========================================================================
+    const SAMPLE_GENERIC_MONTH = `Payments | Sample Month
+
+Primary Credit Card ⤵
+- 250 (1 Dec, Coffee & Sandwich) +
+- 1,200 (2 Dec, Electricity Bill) +
+- 800 (6 Dec, Pharmacy & Vitamins) +
+- 1,500 (7 Dec, Dinner with Friends) +
+
+UPI / Digital Wallet ⤵
+- 450 + 150 (3 Dec, Groceries & Fruits)
+- 350 (4 Dec, Metro Card Recharge)
+- 180 (8 Dec, Auto Rickshaw to Station)
+
+Cash ⤵
+- 120 (9 Dec, Fresh Vegetables & Milk)
+- 60 (10 Dec, Evening Tea & Snacks)
+
+Meal / Food Card ⤵
+- 3,000 Credit in Food Wallet (Monthly Meal Allowance)
+
+Savings Bank Account ⤵
+- 5,000 (5 Dec, Monthly Mutual Fund SIP)
+- 8,500 (10 Dec, House Rent Transfer)
+
+Total ⤵
+-`;
+
+    const STORAGE_KEY = 'financenotes_public_v2';
+
+    let appState = {
+      activeMonth: 'Sample Month',
+      months: {
+        'Sample Month': SAMPLE_GENERIC_MONTH
+      },
+      monthUpdatedAt: {},   // key: monthName -> ISO timestamp of last local edit
+      monthSyncedAt: {},    // key: monthName -> ISO timestamp of last cloud sync
+      monthSyncedText: {},  // key: monthName -> raw_notes snapshot at last sync
+      categoryOverrides: {}, // key: normalized description -> category string ("" means explicitly blank)
+      customRules: [],
+      outputMode: 'normal', // 'normal' | 'calendar'
+      theme: 'light'
+    };
+
+    let currentParsedData = null;
+    let modalAction = null;
+    let editingLineIndex = null;
+    let quickCatManuallyTouched = false;
+
+    // =========================================================================
+    // 2. INDIAN CURRENCY FORMATTING & MATH EXPRESSION EVALUATOR
+    // =========================================================================
+    function formatINR(num) {
+      const value = Number(num) || 0;
+      const isNegative = value < 0;
+      const absVal = Math.abs(value);
+      const fixed = absVal.toFixed(2);
+      const parts = fixed.split('.');
+      let integerPart = parts[0];
+      const decimalPart = parts[1];
+
+      if (integerPart.length > 3) {
+        const lastThree = integerPart.slice(-3);
+        const otherNumbers = integerPart.slice(0, -3);
+        integerPart = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + lastThree;
+      }
+      return `${isNegative ? '-' : ''}₹${integerPart}.${decimalPart}`;
+    }
+
+    function evaluateMathExpression(exprStr) {
+      if (!exprStr) return 0;
+      const cleaned = exprStr.replace(/,/g, '').trim();
+      if (!/^[0-9+\-*/.\s()]+$/.test(cleaned)) {
+        const fallback = parseFloat(cleaned);
+        return isNaN(fallback) ? 0 : fallback;
+      }
+      try {
+        const result = Function('"use strict"; return (' + cleaned + ')')();
+        return typeof result === 'number' && isFinite(result) ? Math.round(result * 100) / 100 : 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    // =========================================================================
+    // 3. SMART AUTO-CATEGORIZATION ENGINE (RETURNS BLANK "" IF UNKNOWN)
+    // =========================================================================
+    const BUILTIN_RULES = [
+      {
+        category: 'Credit Card Bill Payments',
+        keywords: ['cc bill', 'credit card bill', 'credit card payment', 'card bill payment']
+      },
+      {
+        category: 'Investments & Savings',
+        keywords: ['sip', 'mutual fund', 'ppf', 'nps', 'fixed deposit', 'stocks', 'invest', 'etf']
+      },
+      {
+        category: 'Wallet Credits & Balances',
+        keywords: ['credit in food wallet', 'wallet load', 'added to wallet', 'food wallet', 'meal allowance']
+      },
+      {
+        category: 'Household & Rent',
+        keywords: ['rent', 'salary', 'maid', 'cook', 'maintenance', 'society', 'cleaning']
+      },
+      {
+        category: 'Medical & Health',
+        keywords: ['medicine', 'medicines', 'pharmacy', 'hospital', 'doctor', 'clinic', 'lab test', 'tablet', 'vitamins', 'health']
+      },
+      {
+        category: 'Utilities & Bills',
+        keywords: ['electricity', 'mobile bill', 'wifi', 'broadband', 'recharge', 'gas bill', 'water bill', 'dth', 'fastag', 'internet bill', 'bill']
+      },
+      {
+        category: 'Shopping & Personal Care',
+        keywords: ['trimmer', 'perfume', 'shampoo', 'soap', 'clothes', 'shirt', 'shoes', 'shopping', 'salon', 'haircut', 'jeans']
+      },
+      {
+        category: 'Travel & Commute',
+        keywords: ['cab', 'uber', 'ola', 'rapido', 'auto', 'rickshaw', 'parking', 'hotel', 'stay', 'room', 'ticket', 'railway', 'train', 'metro', 'flight', 'bus', 'petrol', 'diesel', 'cng', 'toll', 'fuel']
+      },
+      {
+        category: 'Food & Dining',
+        keywords: ['dinner', 'lunch', 'breakfast', 'chai', 'tea', 'coffee', 'sandwich', 'milk', 'milkshake', 'egg', 'eggs', 'dahi', 'curd', 'snacks', 'water bottle', 'restaurant', 'sweets', 'food', 'grocery', 'groceries', 'vegetables', 'fruits', 'pizza', 'burger']
+      }
+    ];
+
+    function categorizeTransaction(description) {
+      if (!description) return '';
+      const descLower = description.toLowerCase().trim();
+
+      // 1. Explicit per-description override (including explicit blank "")
+      if (Object.prototype.hasOwnProperty.call(appState.categoryOverrides, descLower)) {
+        return appState.categoryOverrides[descLower];
+      }
+
+      // 2. User custom keyword rules
+      for (const rule of appState.customRules) {
+        if (rule.keyword && descLower.includes(rule.keyword.toLowerCase())) {
+          return rule.category;
+        }
+      }
+
+      // 3. Built-in keyword rules
+      for (const group of BUILTIN_RULES) {
+        for (const kw of group.keywords) {
+          if (descLower.includes(kw)) {
+            return group.category;
+          }
+        }
+      }
+
+      // 4. CRITICAL RULE: Return blank string if unknown
+      return '';
+    }
+
+    // =========================================================================
+    // 4. DETERMINISTIC RAW NOTE PARSER
+    // =========================================================================
+    function parseRawNotes(rawText) {
+      const lines = rawText.split(/\r?\n/);
+      const headerLines = [];
+      const sections = [];
+      let currentSection = null;
+      let hasTotalSection = false;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        if (trimmed.endsWith('⤵')) {
+          const sectionTitle = trimmed.slice(0, -1).trim();
+          if (sectionTitle.toLowerCase() === 'total') {
+            hasTotalSection = true;
+            currentSection = null;
+            continue;
+          }
+          currentSection = {
+            name: sectionTitle,
+            headerLineIndex: i,
+            rawLines: [],
+            items: [],
+            total: 0,
+            refundedTotal: 0
+          };
+          sections.push(currentSection);
+          continue;
+        }
+
+        if (!currentSection && !hasTotalSection) {
+          headerLines.push(line);
+          continue;
+        }
+
+        if (hasTotalSection && !currentSection) {
+          continue;
+        }
+
+        if (currentSection) {
+          if (/^-\s*Total\s*=/i.test(trimmed)) {
+            continue;
+          }
+
+          currentSection.rawLines.push(line);
+
+          if (trimmed.startsWith('-')) {
+            const contentAfterDash = trimmed.slice(1).trim();
+            if (!contentAfterDash) continue;
+
+            const parenIdx = contentAfterDash.indexOf('(');
+            const bracketIdx = contentAfterDash.indexOf('[');
+            let splitIdx = -1;
+            if (parenIdx !== -1 && bracketIdx !== -1) splitIdx = Math.min(parenIdx, bracketIdx);
+            else if (parenIdx !== -1) splitIdx = parenIdx;
+            else if (bracketIdx !== -1) splitIdx = bracketIdx;
+
+            const exprPart = splitIdx !== -1
+              ? contentAfterDash.slice(0, splitIdx).trim()
+              : contentAfterDash.replace(/\+\s*$/, '').trim();
+            const restPart = splitIdx !== -1 ? contentAfterDash.slice(splitIdx).trim() : '';
+
+            const grossAmount = evaluateMathExpression(exprPart);
+            const isRefunded = /\[(refunded|returned)\]/i.test(contentAfterDash);
+
+            let cashBackOffset = 0;
+            const outsideBrackets = restPart.replace(/\[[^\]]*\]/g, '');
+            const paidBackMatch = outsideBrackets.match(/(\d+(?:\.\d+)?)\s*paid\s*back\s*in\s*cash/i);
+            if (paidBackMatch) {
+              cashBackOffset = parseFloat(paidBackMatch[1]) || 0;
+            }
+
+            const netAmount = isRefunded ? 0 : Math.max(0, Math.round((grossAmount - cashBackOffset) * 100) / 100);
+
+            if (isRefunded) {
+              currentSection.refundedTotal += grossAmount;
+            } else {
+              currentSection.total = Math.round((currentSection.total + netAmount) * 100) / 100;
+            }
+
+            let dateStr = '';
+            let descStr = '';
+            const primaryParenMatch = restPart.match(/\(([^)]+)\)/);
+            if (primaryParenMatch) {
+              const inside = primaryParenMatch[1].trim();
+              const dateCommaMatch = inside.match(/^(\d{1,2}\s+[A-Za-z]{3,9})\s*,\s*(.+)$/);
+              if (dateCommaMatch) {
+                dateStr = dateCommaMatch[1].trim();
+                descStr = dateCommaMatch[2].trim();
+              } else {
+                descStr = inside;
+              }
+            } else {
+              descStr = restPart || exprPart;
+            }
+
+            if (cashBackOffset > 0) {
+              descStr = `${descStr} after ${cashBackOffset} cash refund`;
+            }
+
+            const category = categorizeTransaction(descStr);
+
+            currentSection.items.push({
+              id: `${currentSection.name}-${i}`,
+              lineIndex: i,
+              section: currentSection.name,
+              rawLine: line,
+              exprPart,
+              grossAmount,
+              cashBackOffset,
+              netAmount,
+              isRefunded,
+              date: dateStr,
+              description: descStr,
+              category
+            });
+          }
+        }
+      }
+
+      let grandTotal = 0;
+      let ccBillPaymentsTotal = 0;
+      let investmentsTotal = 0;
+      const categoryMap = new Map();
+
+      for (const sec of sections) {
+        grandTotal = Math.round((grandTotal + sec.total) * 100) / 100;
+        for (const item of sec.items) {
+          if (item.isRefunded) continue;
+
+          const displayCategory = item.category && item.category.trim() !== '' ? item.category.trim() : 'Uncategorized';
+
+          if (displayCategory === 'Credit Card Bill Payments') {
+            ccBillPaymentsTotal = Math.round((ccBillPaymentsTotal + item.netAmount) * 100) / 100;
+          }
+          if (displayCategory === 'Investments & Savings') {
+            investmentsTotal = Math.round((investmentsTotal + item.netAmount) * 100) / 100;
+          }
+
+          if (!categoryMap.has(displayCategory)) {
+            categoryMap.set(displayCategory, {
+              name: displayCategory,
+              isUncategorized: displayCategory === 'Uncategorized',
+              total: 0,
+              items: []
+            });
+          }
+          const catEntry = categoryMap.get(displayCategory);
+          catEntry.total = Math.round((catEntry.total + item.netAmount) * 100) / 100;
+          catEntry.items.push(item);
+        }
+      }
+
+      const netTotalExclCC = Math.round((grandTotal - ccBillPaymentsTotal) * 100) / 100;
+      const livingAndOperatingTotal = Math.round((grandTotal - investmentsTotal - ccBillPaymentsTotal) * 100) / 100;
+
+      const categoriesList = Array.from(categoryMap.values()).sort((a, b) => {
+        const specialOrder = {
+          'Wallet Credits & Balances': 1,
+          'Household & Rent': 2,
+          'Investments & Savings': 3,
+          'Credit Card Bill Payments': 4,
+          'Uncategorized': 5
+        };
+        const orderA = specialOrder[a.name] || 0;
+        const orderB = specialOrder[b.name] || 0;
+        if (orderA !== orderB) return orderA - orderB;
+        return b.total - a.total;
+      });
+
+      return {
+        headerLines,
+        sections,
+        grandTotal,
+        ccBillPaymentsTotal,
+        netTotalExclCC,
+        investmentsTotal,
+        livingAndOperatingTotal,
+        categoriesList
+      };
+    }
+
+    // =========================================================================
+    // 5. FORMATTED OUTPUT GENERATOR (NORMAL & GOOGLE CALENDAR PLAIN-TEXT)
+    // =========================================================================
+    function generateFormattedOutput(parsed, isCalendarMode = false, isCompactCalendar = false) {
+      const out = [];
+
+      const trimmedHeaders = [...parsed.headerLines];
+      while (trimmedHeaders.length > 0 && trimmedHeaders[trimmedHeaders.length - 1].trim() === '') {
+        trimmedHeaders.pop();
+      }
+      for (const hLine of trimmedHeaders) {
+        out.push(isCalendarMode ? sanitizeForCalendar(hLine) : hLine);
+      }
+      if (trimmedHeaders.length > 0) out.push('');
+
+      for (const sec of parsed.sections) {
+        out.push(`${sec.name} ⤵`);
+        const secLines = [...sec.rawLines];
+        while (secLines.length > 0 && secLines[secLines.length - 1].trim() === '') {
+          secLines.pop();
+        }
+        if (secLines.length === 0) {
+          out.push('- ');
+        } else {
+          for (const sl of secLines) {
+            out.push(isCalendarMode ? sanitizeForCalendar(sl) : sl);
+          }
+        }
+        let totalLine = `- Total = ${formatINR(sec.total)}`;
+        if (sec.refundedTotal > 0) {
+          totalLine += ` (Excludes ${formatINR(sec.refundedTotal)} refunded)`;
+        }
+        out.push(totalLine);
+        out.push('');
+      }
+
+      out.push('Total ⤵');
+      for (const sec of parsed.sections) {
+        out.push(`- ${sec.name}: ${formatINR(sec.total)}`);
+      }
+      out.push(`- Grand Total: ${formatINR(parsed.grandTotal)}`);
+      if (parsed.ccBillPaymentsTotal > 0) {
+        out.push(`- Net Total (excluding CC bill payments): ${formatINR(parsed.netTotalExclCC)}`);
+      }
+      out.push('');
+      out.push('==============================');
+      out.push('');
+      out.push('Categories ⤵');
+      out.push('');
+
+      for (const cat of parsed.categoriesList) {
+        if (isCalendarMode) {
+          out.push(`${cat.name}: ${formatINR(cat.total)}`);
+        } else {
+          out.push(`**${cat.name}: ${formatINR(cat.total)}**`);
+        }
+
+        if (isCalendarMode && isCompactCalendar) {
+          const summaryNames = cat.items.map(it => it.description).join(', ');
+          out.push(`- ${cat.items.length} items (${summaryNames}): ${formatINR(cat.total)}`);
+        } else {
+          for (const item of cat.items) {
+            const metaParts = [item.section];
+            if (item.date) metaParts.push(item.date);
+            if (item.exprPart.includes('+')) metaParts.push(item.exprPart);
+            const cleanDesc = isCalendarMode ? sanitizeForCalendar(item.description) : item.description;
+            out.push(`- ${cleanDesc} (${metaParts.join(', ')}): ${formatINR(item.netAmount)}`);
+          }
+        }
+        out.push('');
+      }
+
+      if (isCalendarMode) {
+        out.push('Reconciliation Summary:');
+      } else {
+        out.push('**Reconciliation Summary:**');
+      }
+      out.push(`- Living & Operating Expenses: ${formatINR(parsed.livingAndOperatingTotal)}`);
+      out.push(`- Investments & Assets: ${formatINR(parsed.investmentsTotal)}`);
+      out.push(`- CC Bill Payments: ${formatINR(parsed.ccBillPaymentsTotal)}`);
+      out.push(`- Grand Total: ${formatINR(parsed.grandTotal)}`);
+
+      let finalOutput = out.join('\n');
+      if (isCalendarMode) {
+        finalOutput = sanitizeForCalendar(finalOutput);
+      }
+      return finalOutput;
+    }
+
+    function sanitizeForCalendar(text) {
+      return text
+        .replace(/—/g, '-')
+        .replace(/–/g, '-')
+        .replace(/\*\*/g, '');
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING & STATE SYNCHRONIZATION
+    // =========================================================================
+    function renderAll() {
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const rawText = rawTextarea.value;
+
+      const prevText = appState.months[appState.activeMonth];
+      appState.months[appState.activeMonth] = rawText;
+      if (prevText !== rawText && isInitialized) {
+        if (!appState.monthUpdatedAt) appState.monthUpdatedAt = {};
+        appState.monthUpdatedAt[appState.activeMonth] = new Date().toISOString();
+      }
+      saveStateToLocalStorage();
+
+      currentParsedData = parseRawNotes(rawText);
+
+      // Update KPI Cards
+      document.getElementById('kpi-grand-total').textContent = formatINR(currentParsedData.grandTotal);
+      if (currentParsedData.ccBillPaymentsTotal > 0) {
+        document.getElementById('kpi-net-subtitle').textContent = `Net excl. CC bills: ${formatINR(currentParsedData.netTotalExclCC)}`;
+      } else {
+        document.getElementById('kpi-net-subtitle').textContent = `Across ${currentParsedData.sections.length} active sections`;
+      }
+      document.getElementById('kpi-living-total').textContent = formatINR(currentParsedData.livingAndOperatingTotal);
+      document.getElementById('kpi-invest-total').textContent = formatINR(currentParsedData.investmentsTotal);
+
+      const expenseCats = currentParsedData.categoriesList.filter(
+        c => !['Investments & Savings', 'Wallet Credits & Balances', 'Credit Card Bill Payments', 'Uncategorized'].includes(c.name)
+      );
+      if (expenseCats.length > 0) {
+        const topCat = expenseCats.reduce((max, c) => (c.total > max.total ? c : max), expenseCats[0]);
+        document.getElementById('kpi-top-category').textContent = topCat.name;
+        document.getElementById('kpi-top-category-amt').textContent = formatINR(topCat.total);
+      } else {
+        document.getElementById('kpi-top-category').textContent = 'None';
+        document.getElementById('kpi-top-category-amt').textContent = '₹0.00';
+      }
+
+      const totalItems = currentParsedData.sections.reduce((acc, s) => acc + s.items.length, 0);
+      document.getElementById('parsed-item-count').textContent = `${totalItems} items parsed`;
+
+      const isCalendar = appState.outputMode === 'calendar';
+      const isCompact = document.getElementById('compact-calendar-toggle').checked;
+      const formattedText = generateFormattedOutput(currentParsedData, isCalendar, isCompact);
+      document.getElementById('processed-output-box').textContent = formattedText;
+
+      if (isCalendar) {
+        const charLen = formattedText.length;
+        const badge = document.getElementById('char-counter-badge');
+        badge.textContent = `${charLen.toLocaleString()} / 8,192 chars`;
+        if (charLen > 8192) {
+          badge.className = 'font-mono font-semibold px-2 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-300';
+        } else if (charLen > 7500) {
+          badge.className = 'font-mono font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300';
+        } else {
+          badge.className = 'font-mono font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300';
+        }
+      }
+
+      populateQuickLoggerSections();
+      renderEntriesTable();
+      renderCategoriesTab();
+      renderAnalyticsTab();
+    }
+
+    function populateQuickLoggerSections() {
+      const input = document.getElementById('ql-section');
+      const sectionNames = getAccountOptionsList();
+
+      if (!input.value && sectionNames.length > 0) {
+        input.value = sectionNames[0];
+      }
+    }
+
+    const DEFAULT_CATEGORIES = [
+      'Food & Dining',
+      'Utilities & Bills',
+      'Travel & Commute',
+      'Medical & Health',
+      'Shopping & Personal Care',
+      'Household & Rent',
+      'Investments & Savings',
+      'Wallet Credits & Balances',
+      'Credit Card Bill Payments'
+    ];
+
+    function getAccountOptionsList() {
+      return currentParsedData && currentParsedData.sections.length > 0
+        ? currentParsedData.sections.map(s => s.name)
+        : ['Primary Credit Card', 'UPI / Digital Wallet', 'Cash', 'Savings Bank Account'];
+    }
+
+    function getCategoryOptionsList() {
+      const set = new Set(DEFAULT_CATEGORIES);
+      if (currentParsedData) {
+        currentParsedData.categoriesList.forEach(c => {
+          if (!c.isUncategorized) set.add(c.name);
+        });
+      }
+      appState.customRules.forEach(r => {
+        if (r.category) set.add(r.category);
+      });
+      return Array.from(set);
+    }
+
+    function renderComboMenuItems(wrapper, filterText = '') {
+      const menu = wrapper.querySelector('.combo-menu');
+      const input = wrapper.querySelector('input');
+      const type = wrapper.getAttribute('data-combo-type');
+      const isTableRow = wrapper.hasAttribute('data-row-desc');
+      const options = type === 'account' ? getAccountOptionsList() : getCategoryOptionsList();
+      const query = filterText.toLowerCase().trim();
+
+      const filtered = query
+        ? options.filter(opt => opt.toLowerCase().includes(query))
+        : options;
+
+      menu.innerHTML = '';
+
+      if (isTableRow) {
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'w-full text-left px-3 py-1.5 text-amber-600 dark:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium border-b border-slate-100 dark:border-slate-700';
+        clearBtn.textContent = '(Leave Blank / Uncategorized)';
+        clearBtn.onmousedown = (e) => {
+          e.preventDefault();
+          input.value = '';
+          closeAllComboMenus();
+          overrideItemCategory(wrapper.getAttribute('data-row-desc'), '');
+        };
+        menu.appendChild(clearBtn);
+      }
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'px-3 py-1.5 text-slate-400 italic';
+        empty.textContent = query ? `Use custom "${input.value}"` : 'No options available';
+        menu.appendChild(empty);
+      } else {
+        filtered.forEach(opt => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-3 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-indigo-300 transition truncate';
+          btn.textContent = opt;
+          btn.onmousedown = (e) => {
+            e.preventDefault();
+            input.value = opt;
+            if (input.id === 'ql-category') {
+              handleQuickCatManualEdit();
+            }
+            closeAllComboMenus();
+            if (isTableRow) {
+              overrideItemCategory(wrapper.getAttribute('data-row-desc'), opt);
+            }
+          };
+          menu.appendChild(btn);
+        });
+      }
+    }
+
+    function openComboMenu(inputEl) {
+      closeAllComboMenus();
+      const wrapper = inputEl.closest('.combo-wrapper');
+      if (!wrapper) return;
+      renderComboMenuItems(wrapper, '');
+      wrapper.querySelector('.combo-menu').classList.remove('hidden');
+    }
+
+    function filterComboMenu(inputEl) {
+      const wrapper = inputEl.closest('.combo-wrapper');
+      if (!wrapper) return;
+      renderComboMenuItems(wrapper, inputEl.value);
+      wrapper.querySelector('.combo-menu').classList.remove('hidden');
+    }
+
+    function toggleComboMenu(btnEl) {
+      const wrapper = btnEl.closest('.combo-wrapper');
+      if (!wrapper) return;
+      const menu = wrapper.querySelector('.combo-menu');
+      const isHidden = menu.classList.contains('hidden');
+      closeAllComboMenus();
+      if (isHidden) {
+        const input = wrapper.querySelector('input');
+        input.focus();
+        renderComboMenuItems(wrapper, '');
+        menu.classList.remove('hidden');
+      }
+    }
+
+    function closeAllComboMenus() {
+      document.querySelectorAll('.combo-menu').forEach(m => m.classList.add('hidden'));
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.combo-wrapper')) {
+        closeAllComboMenus();
+      }
+    });
+
+    function handleQuickDescInput() {
+      if (quickCatManuallyTouched) return;
+      const desc = document.getElementById('ql-desc').value;
+      const detected = categorizeTransaction(desc);
+      const catInput = document.getElementById('ql-category');
+      const badge = document.getElementById('ql-cat-badge');
+
+      catInput.value = detected;
+      if (detected) {
+        badge.textContent = 'Auto-detected';
+        badge.className = 'text-[10px] font-semibold text-emerald-600 dark:text-emerald-400';
+      } else {
+        badge.textContent = 'Blank (Unknown)';
+        badge.className = 'text-[10px] font-medium text-slate-400';
+      }
+    }
+
+    function handleQuickCatManualEdit() {
+      quickCatManuallyTouched = true;
+      const badge = document.getElementById('ql-cat-badge');
+      badge.textContent = 'Custom';
+      badge.className = 'text-[10px] font-semibold text-indigo-600 dark:text-indigo-400';
+    }
+
+    function renderEntriesTable() {
+      const tbody = document.getElementById('entries-table-body');
+      const searchVal = (document.getElementById('entries-search').value || '').toLowerCase();
+      tbody.innerHTML = '';
+
+      if (!currentParsedData) return;
+
+      const sectionOptions = currentParsedData.sections.map(s => s.name);
+      let rowCount = 0;
+
+      for (const sec of currentParsedData.sections) {
+        for (const item of sec.items) {
+          if (
+            searchVal &&
+            !item.description.toLowerCase().includes(searchVal) &&
+            !item.section.toLowerCase().includes(searchVal) &&
+            !(item.category || '').toLowerCase().includes(searchVal)
+          ) {
+            continue;
+          }
+          rowCount++;
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
+
+          if (editingLineIndex === item.lineIndex) {
+            // Inline Edit Mode Row
+            const secSelectHtml = sectionOptions
+              .map(s => `<option value="${escapeHtml(s)}" ${s === item.section ? 'selected' : ''}>${escapeHtml(s)}</option>`)
+              .join('');
+
+            tr.innerHTML = `
+              <td class="py-2 px-3">
+                <select id="edit-row-section" class="w-full rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 px-2 py-1 text-xs">
+                  ${secSelectHtml}
+                </select>
+              </td>
+              <td class="py-2 px-3">
+                <input type="text" id="edit-row-date" value="${escapeAttr(item.date)}" placeholder="Date" class="w-20 rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 px-2 py-1 text-xs" />
+              </td>
+              <td class="py-2 px-3">
+                <input type="text" id="edit-row-desc" value="${escapeAttr(item.description)}" class="w-full rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 px-2 py-1 text-xs" />
+              </td>
+              <td class="py-2 px-3">
+                <div class="relative combo-wrapper" data-combo-type="category">
+                  <input type="text" id="edit-row-cat" autocomplete="off" onfocus="openComboMenu(this)" oninput="filterComboMenu(this)" value="${escapeAttr(item.category)}" placeholder="Blank if unknown" class="w-full rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 pl-2 pr-6 py-1 text-xs" />
+                  <button type="button" tabindex="-1" onclick="toggleComboMenu(this)" class="absolute inset-y-0 right-0 flex items-center px-1.5 text-slate-400 hover:text-indigo-600">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                  </button>
+                  <div class="combo-menu hidden absolute z-40 left-0 right-0 mt-1 max-h-44 overflow-y-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"></div>
+                </div>
+              </td>
+              <td class="py-2 px-3 text-right">
+                <input type="text" id="edit-row-amount" value="${escapeAttr(item.exprPart)}" class="w-24 text-right font-mono rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 px-2 py-1 text-xs" />
+              </td>
+              <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+                <button onclick="saveInlineRowEdit(${item.lineIndex}, '${escapeAttr(item.section)}')" class="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700">Save</button>
+                <button onclick="cancelInlineRowEdit()" class="px-2 py-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold">Cancel</button>
+              </td>
+            `;
+          } else {
+            // Standard Display Row with Direct Category Input/Select
+            tr.innerHTML = `
+              <td class="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">${escapeHtml(item.section)}</td>
+              <td class="py-2.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">${escapeHtml(item.date || '-')}</td>
+              <td class="py-2.5 px-4 text-slate-900 dark:text-slate-100">
+                <div class="font-medium">${escapeHtml(item.description)}</div>
+                ${item.isRefunded ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Refunded / Excluded</span>' : ''}
+              </td>
+              <td class="py-2.5 px-4">
+                <div class="relative combo-wrapper w-48" data-combo-type="category" data-row-desc="${escapeAttr(item.description)}">
+                  <input type="text" autocomplete="off" onfocus="openComboMenu(this)" oninput="filterComboMenu(this)" value="${escapeAttr(item.category)}" placeholder="Blank (Uncategorized)" onchange="overrideItemCategory('${escapeAttr(item.description)}', this.value)" class="w-full rounded-lg border ${item.category ? 'border-slate-200 dark:border-slate-700' : 'border-amber-300 dark:border-amber-700/70 bg-amber-50/40 dark:bg-amber-950/20'} bg-white dark:bg-slate-800 pl-2.5 pr-7 py-1 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <button type="button" tabindex="-1" onclick="toggleComboMenu(this)" aria-label="Choose Category" class="absolute inset-y-0 right-0 flex items-center px-2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                  </button>
+                  <div class="combo-menu hidden absolute z-40 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg py-1 text-xs"></div>
+                </div>
+              </td>
+              <td class="py-2.5 px-4 text-right font-mono font-semibold ${item.isRefunded ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'} whitespace-nowrap">
+                ${formatINR(item.netAmount)}
+              </td>
+              <td class="py-2.5 px-4 text-center whitespace-nowrap">
+                <button onclick="startInlineRowEdit(${item.lineIndex})" title="Edit Entry" class="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                </button>
+                <button onclick="deleteRawLine(${item.lineIndex})" title="Remove Entry" class="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </td>
+            `;
+          }
+          tbody.appendChild(tr);
+        }
+      }
+
+      if (rowCount === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-500 dark:text-slate-400">No entries found. Add a daily expense above or paste notes in Tab 1.</td></tr>`;
+      }
+    }
+
+    function startInlineRowEdit(lineIndex) {
+      editingLineIndex = lineIndex;
+      renderEntriesTable();
+    }
+
+    function cancelInlineRowEdit() {
+      editingLineIndex = null;
+      renderEntriesTable();
+    }
+
+    function saveInlineRowEdit(lineIndex, oldSection) {
+      const newSection = document.getElementById('edit-row-section').value.trim();
+      const newDate = document.getElementById('edit-row-date').value.trim();
+      const newDesc = document.getElementById('edit-row-desc').value.trim();
+      const newCat = document.getElementById('edit-row-cat').value.trim();
+      const newAmt = document.getElementById('edit-row-amount').value.trim();
+
+      if (!newDesc || !newAmt) {
+        showToast('Description and amount are required.');
+        return;
+      }
+
+      const insideParen = newDate ? `${newDate}, ${newDesc}` : newDesc;
+      const updatedLine = `- ${newAmt} (${insideParen})`;
+
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const lines = rawTextarea.value.split(/\r?\n/);
+
+      if (newSection === oldSection) {
+        lines[lineIndex] = updatedLine;
+      } else {
+        // Remove from old line and append to new section
+        lines.splice(lineIndex, 1);
+        insertBulletIntoLines(lines, newSection, updatedLine);
+      }
+
+      appState.categoryOverrides[newDesc.toLowerCase().trim()] = newCat;
+      editingLineIndex = null;
+      rawTextarea.value = lines.join('\n');
+      renderAll();
+      showToast('Entry updated');
+    }
+
+    function renderCategoriesTab() {
+      const container = document.getElementById('category-breakdown-cards');
+      container.innerHTML = '';
+
+      if (!currentParsedData || currentParsedData.categoriesList.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">No categorized items found yet.</div>`;
+      } else {
+        for (const cat of currentParsedData.categoriesList) {
+          const pct = currentParsedData.grandTotal > 0 ? ((cat.total / currentParsedData.grandTotal) * 100).toFixed(1) : 0;
+          const card = document.createElement('div');
+          card.className = `p-3.5 rounded-xl border ${cat.isUncategorized ? 'border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30'}`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white">${escapeHtml(cat.name)}</span>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">${cat.items.length} items</span>
+              </div>
+              <div class="text-right font-mono font-bold text-xs sm:text-sm ${cat.isUncategorized ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}">
+                ${formatINR(cat.total)} <span class="text-[11px] font-normal text-slate-500">(${pct}%)</span>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div class="h-full ${cat.isUncategorized ? 'bg-amber-500' : 'bg-indigo-600 dark:bg-indigo-500'} rounded-full" style="width: ${Math.min(100, pct)}%"></div>
+            </div>
+          `;
+          container.appendChild(card);
+        }
+      }
+
+      const rulesList = document.getElementById('custom-rules-list');
+      rulesList.innerHTML = '';
+      if (appState.customRules.length === 0) {
+        rulesList.innerHTML = `<div class="text-xs text-slate-400">No custom rules saved yet. Built-in keywords still work automatically.</div>`;
+      } else {
+        appState.customRules.forEach((rule, idx) => {
+          const div = document.createElement('div');
+          div.className = 'flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs';
+          div.innerHTML = `
+            <div>
+              <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">"${escapeHtml(rule.keyword)}"</span>
+              <span class="text-slate-400 mx-1">-></span>
+              <span class="text-slate-700 dark:text-slate-200">${escapeHtml(rule.category)}</span>
+            </div>
+            <button onclick="deleteCustomRule(${idx})" class="text-slate-400 hover:text-rose-500 font-bold px-1.5">x</button>
+          `;
+          rulesList.appendChild(div);
+        });
+      }
+    }
+
+    function renderAnalyticsTab() {
+      const accContainer = document.getElementById('account-bars-container');
+      const catContainer = document.getElementById('category-bars-container');
+      accContainer.innerHTML = '';
+      catContainer.innerHTML = '';
+
+      if (!currentParsedData) return;
+
+      const activeSections = currentParsedData.sections.filter(s => s.total > 0).sort((a, b) => b.total - a.total);
+      if (activeSections.length === 0) {
+        accContainer.innerHTML = `<div class="text-xs text-slate-400 py-4">No active section spending to visualize.</div>`;
+      } else {
+        activeSections.forEach(sec => {
+          const pct = currentParsedData.grandTotal > 0 ? ((sec.total / currentParsedData.grandTotal) * 100).toFixed(1) : 0;
+          const row = document.createElement('div');
+          row.innerHTML = `
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(sec.name)}</span>
+              <span class="font-mono font-semibold text-slate-900 dark:text-white">${formatINR(sec.total)} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          `;
+          accContainer.appendChild(row);
+        });
+      }
+
+      if (currentParsedData.categoriesList.length === 0) {
+        catContainer.innerHTML = `<div class="text-xs text-slate-400 py-4">No category data to visualize.</div>`;
+      } else {
+        currentParsedData.categoriesList.forEach(cat => {
+          const pct = currentParsedData.grandTotal > 0 ? ((cat.total / currentParsedData.grandTotal) * 100).toFixed(1) : 0;
+          const row = document.createElement('div');
+          row.innerHTML = `
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(cat.name)}</span>
+              <span class="font-mono font-semibold text-slate-900 dark:text-white">${formatINR(cat.total)} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full ${cat.isUncategorized ? 'bg-amber-500' : 'bg-indigo-500'} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          `;
+          catContainer.appendChild(row);
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. USER INTERACTIONS & HELPERS
+    // =========================================================================
+    function switchTab(tabName) {
+      const views = ['parser', 'quicklog', 'categories', 'analytics'];
+      views.forEach(v => {
+        const viewEl = document.getElementById(`view-${v}`);
+        const btnEl = document.getElementById(`tab-btn-${v}`);
+        if (viewEl) {
+          if (v === tabName) {
+            viewEl.classList.remove('hidden');
+          } else {
+            viewEl.classList.add('hidden');
+          }
+        }
+        if (btnEl) {
+          if (v === tabName) {
+            btnEl.classList.add('tab-active');
+            btnEl.classList.remove('text-slate-500', 'dark:text-slate-400', 'hover:text-slate-800', 'dark:hover:text-slate-200');
+          } else {
+            btnEl.classList.remove('tab-active');
+            btnEl.classList.add('text-slate-500', 'dark:text-slate-400', 'hover:text-slate-800', 'dark:hover:text-slate-200');
+          }
+        }
+      });
+    }
+
+    function setOutputMode(mode) {
+      appState.outputMode = mode;
+      const btnNormal = document.getElementById('btn-mode-normal');
+      const btnCal = document.getElementById('btn-mode-calendar');
+      const calToolbar = document.getElementById('calendar-toolbar');
+
+      if (mode === 'calendar') {
+        btnCal.className = 'px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition';
+        btnNormal.className = 'px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 dark:text-slate-400 transition';
+        calToolbar.classList.remove('hidden');
+      } else {
+        btnNormal.className = 'px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition';
+        btnCal.className = 'px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 dark:text-slate-400 transition';
+        calToolbar.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function copyProcessedOutput() {
+      const text = document.getElementById('processed-output-box').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        const label = document.getElementById('copy-btn-label');
+        label.textContent = 'Copied!';
+        showToast('Copied report to clipboard!');
+        setTimeout(() => {
+          label.textContent = 'Copy Output';
+        }, 2000);
+      } catch (err) {
+        showToast('Failed to copy text.');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function exportBackupJSON() {
+      const dataStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `FinanceNotes_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON downloaded');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (imported && imported.months) {
+            appState = { ...appState, ...imported };
+            saveStateToLocalStorage();
+            applyTheme(appState.theme || 'light');
+            refreshMonthSelector();
+            document.getElementById('raw-notes-input').value = appState.months[appState.activeMonth] || '';
+            setOutputMode(appState.outputMode || 'normal');
+            showToast('Backup restored successfully!');
+          } else {
+            showToast('Invalid backup file format.');
+          }
+        } catch (err) {
+          showToast('Error reading JSON backup.');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function insertBulletIntoLines(lines, sectionName, newBullet) {
+      let sectionLineIdx = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].trim() === `${sectionName} ⤵`) {
+          sectionLineIdx = i;
+          break;
+        }
+      }
+
+      if (sectionLineIdx === -1) {
+        const totalIdx = lines.findIndex(l => l.trim().toLowerCase() === 'total ⤵');
+        const insertBlock = [`${sectionName} ⤵`, newBullet, ''];
+        if (totalIdx !== -1) {
+          lines.splice(totalIdx, 0, ...insertBlock);
+        } else {
+          lines.push('', ...insertBlock);
+        }
+      } else {
+        let insertIdx = sectionLineIdx + 1;
+        if (lines[insertIdx] && lines[insertIdx].trim() === '-') {
+          lines[insertIdx] = newBullet;
+        } else {
+          while (
+            insertIdx < lines.length &&
+            lines[insertIdx].trim() !== '' &&
+            !lines[insertIdx].trim().endsWith('⤵')
+          ) {
+            insertIdx++;
+          }
+          lines.splice(insertIdx, 0, newBullet);
+        }
+      }
+    }
+
+    function handleQuickAdd(e) {
+      e.preventDefault();
+      const sectionName = document.getElementById('ql-section').value.trim();
+      const amountExpr = document.getElementById('ql-amount').value.trim();
+      const dateStr = document.getElementById('ql-date').value.trim();
+      const descStr = document.getElementById('ql-desc').value.trim();
+      const catStr = document.getElementById('ql-category').value.trim();
+      const status = document.getElementById('ql-status').value;
+
+      if (!sectionName || !amountExpr || !descStr) return;
+
+      const insideParen = dateStr ? `${dateStr}, ${descStr}` : descStr;
+      let statusTag = '';
+      if (status === 'refunded') statusTag = ' [Refunded]';
+      if (status === 'returned') statusTag = ' [Returned]';
+
+      const newBullet = `- ${amountExpr} (${insideParen})${statusTag}`;
+
+      // Store category choice (or blank if user left it blank)
+      appState.categoryOverrides[descStr.toLowerCase().trim()] = catStr;
+
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const lines = rawTextarea.value.split(/\r?\n/);
+      insertBulletIntoLines(lines, sectionName, newBullet);
+
+      rawTextarea.value = lines.join('\n');
+      document.getElementById('ql-amount').value = '';
+      document.getElementById('ql-desc').value = '';
+      document.getElementById('ql-category').value = '';
+      document.getElementById('ql-cat-badge').textContent = 'Auto / Blank';
+      document.getElementById('ql-cat-badge').className = 'text-[10px] font-medium text-slate-400';
+      quickCatManuallyTouched = false;
+
+      renderAll();
+      showToast(`Added entry to ${sectionName}`);
+    }
+
+    function deleteRawLine(lineIndex) {
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const lines = rawTextarea.value.split(/\r?\n/);
+      if (lineIndex >= 0 && lineIndex < lines.length) {
+        lines.splice(lineIndex, 1);
+        rawTextarea.value = lines.join('\n');
+        renderAll();
+        showToast('Entry removed');
+      }
+    }
+
+    function overrideItemCategory(description, newCategory) {
+      const key = description.toLowerCase().trim();
+      appState.categoryOverrides[key] = newCategory.trim();
+      renderAll();
+      showToast(newCategory.trim() ? `Assigned category "${newCategory.trim()}"` : 'Cleared category to blank');
+    }
+
+    function addCustomKeywordRule(e) {
+      e.preventDefault();
+      const kw = document.getElementById('rule-keyword').value.trim().toLowerCase();
+      const cat = document.getElementById('rule-category').value.trim();
+      if (!kw || !cat) return;
+
+      appState.customRules.unshift({ keyword: kw, category: cat });
+      document.getElementById('rule-keyword').value = '';
+      document.getElementById('rule-category').value = '';
+      renderAll();
+      showToast(`Saved rule: "${kw}" -> ${cat}`);
+    }
+
+    function deleteCustomRule(index) {
+      appState.customRules.splice(index, 1);
+      renderAll();
+      showToast('Removed custom rule');
+    }
+
+    function loadSampleData() {
+      document.getElementById('raw-notes-input').value = SAMPLE_GENERIC_MONTH;
+      renderAll();
+      showToast('Loaded generic sample month');
+    }
+
+    function clearRawNotes() {
+      const monthTitle = appState.activeMonth || 'Month Year';
+      document.getElementById('raw-notes-input').value = `Payments | ${monthTitle}\n\nPrimary Credit Card ⤵\n- \n\nUPI / Digital Wallet ⤵\n- \n\nCash ⤵\n- \n\nSavings Bank Account ⤵\n- \n\nTotal ⤵\n-`;
+      document.getElementById('ql-section').value = 'Primary Credit Card';
+      renderAll();
+      showToast('Cleared all entries. Ready to start fresh!');
+    }
+
+    // =========================================================================
+    // 8. MULTI-MONTH ARCHIVE, ACCOUNT MANAGER & STANDALONE SHARING
+    // =========================================================================
+    function refreshMonthSelector() {
+      const selector = document.getElementById('month-selector');
+      selector.innerHTML = '';
+      Object.keys(appState.months).forEach(monthName => {
+        const opt = document.createElement('option');
+        opt.value = monthName;
+        opt.textContent = monthName;
+        if (monthName === appState.activeMonth) opt.selected = true;
+        selector.appendChild(opt);
+      });
+    }
+
+    document.getElementById('month-selector').addEventListener('change', function (e) {
+      appState.activeMonth = e.target.value;
+      document.getElementById('raw-notes-input').value = appState.months[appState.activeMonth] || '';
+      document.getElementById('ql-section').value = '';
+      renderAll();
+    });
+
+    function openNewMonthModal() {
+      modalAction = 'newMonth';
+      document.getElementById('modal-title').textContent = 'Create New Month Sheet';
+      document.getElementById('modal-desc').textContent = 'Enter Month and Year (e.g. January 2027). Your existing months stay saved.';
+      document.getElementById('modal-input').value = '';
+      document.getElementById('modal-input').placeholder = 'e.g. January 2027';
+      document.getElementById('modal-copy-accounts-wrapper').classList.remove('hidden');
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-input').focus();
+    }
+
+    function openRenameMonthModal() {
+      modalAction = 'renameMonth';
+      document.getElementById('modal-title').textContent = 'Rename Current Month';
+      document.getElementById('modal-desc').textContent = 'Update the title of the active month sheet.';
+      document.getElementById('modal-input').value = appState.activeMonth;
+      document.getElementById('modal-copy-accounts-wrapper').classList.add('hidden');
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-input').focus();
+    }
+
+    function openNewAccountModal() {
+      modalAction = 'newAccount';
+      document.getElementById('modal-title').textContent = 'Add New Account / Wallet Section';
+      document.getElementById('modal-desc').textContent = 'Enter any custom card, UPI wallet, bank, or cash section name.';
+      document.getElementById('modal-input').value = '';
+      document.getElementById('modal-input').placeholder = 'e.g. HDFC Credit Card or PhonePe UPI';
+      document.getElementById('modal-copy-accounts-wrapper').classList.add('hidden');
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-input').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      modalAction = null;
+    }
+
+    document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+      const val = document.getElementById('modal-input').value.trim();
+      if (!val) return;
+
+      if (modalAction === 'newMonth') {
+        if (!appState.months[val]) {
+          const copyAcc = document.getElementById('modal-copy-accounts').checked;
+          const accNames = copyAcc && currentParsedData && currentParsedData.sections.length > 0
+            ? currentParsedData.sections.map(s => s.name)
+            : ['Primary Credit Card', 'UPI / Digital Wallet', 'Cash', 'Savings Bank Account'];
+          const body = accNames.map(a => `${a} ⤵\n- `).join('\n\n');
+          appState.months[val] = `Payments | ${val}\n\n${body}\n\nTotal ⤵\n-`;
+        }
+        appState.activeMonth = val;
+        refreshMonthSelector();
+        document.getElementById('raw-notes-input').value = appState.months[val];
+        document.getElementById('ql-section').value = '';
+        renderAll();
+        showToast(`Created & switched to ${val}`);
+      } else if (modalAction === 'renameMonth') {
+        const oldName = appState.activeMonth;
+        if (val !== oldName) {
+          let content = appState.months[oldName] || '';
+          content = content.replace(new RegExp(`Payments\\s*\\|\\s*${escapeRegExp(oldName)}`, 'i'), `Payments | ${val}`);
+          delete appState.months[oldName];
+          appState.months[val] = content;
+          appState.activeMonth = val;
+          refreshMonthSelector();
+          document.getElementById('raw-notes-input').value = content;
+          renderAll();
+          showToast(`Renamed month to ${val}`);
+        }
+      } else if (modalAction === 'newAccount') {
+        const rawTextarea = document.getElementById('raw-notes-input');
+        const lines = rawTextarea.value.split(/\r?\n/);
+        const totalIdx = lines.findIndex(l => l.trim().toLowerCase() === 'total ⤵');
+        const block = [`${val} ⤵`, '- ', ''];
+        if (totalIdx !== -1) {
+          lines.splice(totalIdx, 0, ...block);
+        } else {
+          lines.push('', ...block);
+        }
+        rawTextarea.value = lines.join('\n');
+        document.getElementById('ql-section').value = val;
+        renderAll();
+        showToast(`Added account "${val}"`);
+      }
+      closeModal();
+    });
+
+    function openManageAccountsModal() {
+      renderManageAccountsList();
+      document.getElementById('accounts-modal-backdrop').classList.remove('hidden');
+    }
+
+    function closeAccountsModal() {
+      document.getElementById('accounts-modal-backdrop').classList.add('hidden');
+    }
+
+    function renderManageAccountsList() {
+      const container = document.getElementById('manage-accounts-list');
+      container.innerHTML = '';
+      if (!currentParsedData || currentParsedData.sections.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 py-3">No account sections found in current notes.</div>`;
+        return;
+      }
+      currentParsedData.sections.forEach((sec, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50';
+        row.innerHTML = `
+          <input type="text" value="${escapeAttr(sec.name)}" onchange="renameAccountSection('${escapeAttr(sec.name)}', this.value)" class="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <span class="text-[11px] font-mono text-slate-500 whitespace-nowrap">${formatINR(sec.total)}</span>
+          <button onclick="deleteAccountSection('${escapeAttr(sec.name)}')" title="Delete Account Section" class="p-1 text-slate-400 hover:text-rose-600 rounded transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </button>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function renameAccountSection(oldName, newName) {
+      const trimmedNew = newName.trim();
+      if (!trimmedNew || trimmedNew === oldName) return;
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const lines = rawTextarea.value.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].trim() === `${oldName} ⤵`) {
+          lines[i] = `${trimmedNew} ⤵`;
+          break;
+        }
+      }
+      rawTextarea.value = lines.join('\n');
+      if (document.getElementById('ql-section').value === oldName) {
+        document.getElementById('ql-section').value = trimmedNew;
+      }
+      renderAll();
+      renderManageAccountsList();
+      showToast(`Renamed account to "${trimmedNew}"`);
+    }
+
+    function deleteAccountSection(sectionName) {
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const lines = rawTextarea.value.split(/\r?\n/);
+      const startIdx = lines.findIndex(l => l.trim() === `${sectionName} ⤵`);
+      if (startIdx === -1) return;
+
+      let endIdx = startIdx + 1;
+      while (endIdx < lines.length && !lines[endIdx].trim().endsWith('⤵')) {
+        endIdx++;
+      }
+      lines.splice(startIdx, endIdx - startIdx);
+      rawTextarea.value = lines.join('\n');
+      if (document.getElementById('ql-section').value === sectionName) {
+        document.getElementById('ql-section').value = '';
+      }
+      renderAll();
+      renderManageAccountsList();
+      showToast(`Removed account "${sectionName}"`);
+    }
+
+    function addAccountFromManager() {
+      const input = document.getElementById('new-account-inline-input');
+      const val = input.value.trim();
+      if (!val) return;
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const lines = rawTextarea.value.split(/\r?\n/);
+      const totalIdx = lines.findIndex(l => l.trim().toLowerCase() === 'total ⤵');
+      const block = [`${val} ⤵`, '- ', ''];
+      if (totalIdx !== -1) {
+        lines.splice(totalIdx, 0, ...block);
+      } else {
+        lines.push('', ...block);
+      }
+      rawTextarea.value = lines.join('\n');
+      input.value = '';
+      renderAll();
+      renderManageAccountsList();
+      showToast(`Added account "${val}"`);
+    }
+
+    function downloadStandaloneHTML() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'FinanceNotes_App.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Downloaded standalone FinanceNotes_App.html! Share it with anyone.');
+    }
+
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    // =========================================================================
+    // 9. THEME, PERSISTENCE & TOAST NOTIFICATIONS
+    // =========================================================================
+    function toggleTheme() {
+      const nextTheme = appState.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(nextTheme);
+      saveStateToLocalStorage();
+    }
+
+    function applyTheme(theme) {
+      appState.theme = theme;
+      const htmlEl = document.documentElement;
+      if (theme === 'dark') {
+        htmlEl.classList.add('dark');
+      } else {
+        htmlEl.classList.remove('dark');
+      }
+    }
+
+    function saveStateToLocalStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn('LocalStorage unavailable:', e);
+      }
+    }
+
+    function loadStateFromLocalStorage() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.months) {
+            appState = { ...appState, ...parsed };
+          }
+        }
+      } catch (e) {
+        console.warn('Could not load saved state:', e);
+      }
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg border border-slate-700 dark:border-slate-300 transition-opacity duration-300';
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      if (!str) return '';
+      return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // 10. SUPABASE AUTH & NON-DESTRUCTIVE MERGE SYNC (OFFLINE-SAFE)
+    // =========================================================================
+    const SUPABASE_URL = 'https://edagpdansmznodqufrit.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_Q-Z1ipiThMQ5x9Yytu3i_w_Ay5DHFOv';
+
+    let supabaseClient = null;
+    let currentCloudUser = null;
+    let isInitialized = false;
+    let pendingMergeState = null;
+
+    function isSupabaseConfigured() {
+      return (
+        typeof SUPABASE_URL === 'string' &&
+        typeof SUPABASE_ANON_KEY === 'string' &&
+        SUPABASE_URL.startsWith('http') &&
+        !SUPABASE_URL.includes('YOUR_SUPABASE_URL') &&
+        SUPABASE_ANON_KEY.length > 20 &&
+        !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY')
+      );
+    }
+
+    function ensureMetadataMaps() {
+      if (!appState.monthUpdatedAt || typeof appState.monthUpdatedAt !== 'object') appState.monthUpdatedAt = {};
+      if (!appState.monthSyncedAt || typeof appState.monthSyncedAt !== 'object') appState.monthSyncedAt = {};
+      if (!appState.monthSyncedText || typeof appState.monthSyncedText !== 'object') appState.monthSyncedText = {};
+    }
+
+    function formatTimestampShort(iso) {
+      if (!iso) return 'Never';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return 'Unknown';
+      return d.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function setCloudFeedback(message, type = 'info') {
+      const box = document.getElementById('cloud-feedback');
+      if (!box) return;
+      if (!message) {
+        box.classList.add('hidden');
+        box.textContent = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.textContent = message;
+      if (type === 'error') {
+        box.className = 'mt-3 text-xs rounded-xl px-3 py-2 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+      } else if (type === 'success') {
+        box.className = 'mt-3 text-xs rounded-xl px-3 py-2 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+      } else {
+        box.className = 'mt-3 text-xs rounded-xl px-3 py-2 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800';
+      }
+    }
+
+    function updateCloudSyncUI(syncing = false) {
+      ensureMetadataMaps();
+      const dot = document.getElementById('cloud-sync-dot');
+      const badge = document.getElementById('cloud-status-badge');
+      const unconfPanel = document.getElementById('cloud-unconfigured-panel');
+      const authPanel = document.getElementById('cloud-auth-panel');
+      const syncPanel = document.getElementById('cloud-sync-panel');
+
+      if (!isSupabaseConfigured() || !supabaseClient) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        if (badge) {
+          badge.textContent = 'Offline / Unconfigured';
+          badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+        }
+        unconfPanel?.classList.remove('hidden');
+        authPanel?.classList.add('hidden');
+        syncPanel?.classList.add('hidden');
+        return;
+      }
+
+      unconfPanel?.classList.add('hidden');
+
+      if (syncing) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-indigo-500 animate-pulse';
+        if (badge) {
+          badge.textContent = 'Syncing...';
+          badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300';
+        }
+      } else if (currentCloudUser) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        if (badge) {
+          badge.textContent = 'Connected';
+          badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300';
+        }
+      } else {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        if (badge) {
+          badge.textContent = 'Signed Out';
+          badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
+        }
+      }
+
+      if (currentCloudUser) {
+        authPanel?.classList.add('hidden');
+        syncPanel?.classList.remove('hidden');
+        const emailEl = document.getElementById('cloud-user-email');
+        if (emailEl) emailEl.textContent = currentCloudUser.email || 'Authenticated User';
+        const activeMonth = appState.activeMonth;
+        document.getElementById('cloud-active-month').textContent = activeMonth;
+        document.getElementById('cloud-local-updated').textContent = formatTimestampShort(appState.monthUpdatedAt[activeMonth]);
+        document.getElementById('cloud-last-synced').textContent = formatTimestampShort(appState.monthSyncedAt[activeMonth]);
+      } else {
+        authPanel?.classList.remove('hidden');
+        syncPanel?.classList.add('hidden');
+      }
+    }
+
+    async function initCloudSync() {
+      if (!isSupabaseConfigured()) {
+        updateCloudSyncUI();
+        return;
+      }
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        console.warn('Supabase SDK failed to load; running in offline mode.');
+        updateCloudSyncUI();
+        return;
+      }
+      try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { data } = await supabaseClient.auth.getSession();
+        currentCloudUser = data?.session?.user || null;
+        supabaseClient.auth.onAuthStateChange((_event, session) => {
+          currentCloudUser = session?.user || null;
+          updateCloudSyncUI();
+        });
+      } catch (err) {
+        console.warn('Supabase init error (continuing offline):', err);
+        supabaseClient = null;
+        currentCloudUser = null;
+      }
+      updateCloudSyncUI();
+    }
+
+    function openCloudSyncModal() {
+      setCloudFeedback('');
+      updateCloudSyncUI();
+      document.getElementById('cloud-sync-modal-backdrop').classList.remove('hidden');
+    }
+
+    function closeCloudSyncModal() {
+      document.getElementById('cloud-sync-modal-backdrop').classList.add('hidden');
+    }
+
+    function setCloudButtonsDisabled(disabled) {
+      ['cloud-signin-btn', 'cloud-signup-btn', 'cloud-pull-btn', 'cloud-save-btn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = disabled;
+      });
+    }
+
+    async function handleCloudSignIn(e) {
+      e.preventDefault();
+      if (!supabaseClient) return;
+      const email = document.getElementById('cloud-email').value.trim();
+      const password = document.getElementById('cloud-password').value;
+      if (!email || !password) return;
+
+      setCloudFeedback('');
+      setCloudButtonsDisabled(true);
+      updateCloudSyncUI(true);
+      try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        currentCloudUser = data.user;
+        document.getElementById('cloud-password').value = '';
+        setCloudFeedback('Signed in successfully.', 'success');
+        showToast('Cloud Sync connected');
+      } catch (err) {
+        setCloudFeedback(err.message || 'Sign in failed.', 'error');
+      } finally {
+        setCloudButtonsDisabled(false);
+        updateCloudSyncUI();
+      }
+    }
+
+    async function handleCloudSignUp() {
+      if (!supabaseClient) return;
+      const email = document.getElementById('cloud-email').value.trim();
+      const password = document.getElementById('cloud-password').value;
+      if (!email || password.length < 6) {
+        setCloudFeedback('Enter a valid email and password (min 6 characters).', 'error');
+        return;
+      }
+
+      setCloudFeedback('');
+      setCloudButtonsDisabled(true);
+      updateCloudSyncUI(true);
+      try {
+        const { data, error } = await supabaseClient.auth.signUp({ email, password });
+        if (error) throw error;
+        if (data.session?.user) {
+          currentCloudUser = data.session.user;
+          setCloudFeedback('Account created and signed in.', 'success');
+        } else {
+          setCloudFeedback('Account created. Check your email to confirm, then sign in.', 'info');
+        }
+      } catch (err) {
+        setCloudFeedback(err.message || 'Sign up failed.', 'error');
+      } finally {
+        setCloudButtonsDisabled(false);
+        updateCloudSyncUI();
+      }
+    }
+
+    async function handleCloudSignOut() {
+      if (!supabaseClient) return;
+      try {
+        await supabaseClient.auth.signOut();
+        currentCloudUser = null;
+        setCloudFeedback('Signed out. LocalStorage & Backup/Restore continue to work offline.', 'info');
+        showToast('Signed out of Cloud Sync');
+      } catch (err) {
+        setCloudFeedback(err.message || 'Sign out failed.', 'error');
+      } finally {
+        updateCloudSyncUI();
+      }
+    }
+
+    // Union merge category rules by normalized keyword without wiping local rules
+    function mergeCategoryRules(localRules, cloudRules) {
+      const mergedMap = new Map();
+      const conflicts = [];
+      let addedCount = 0;
+
+      for (const r of (localRules || [])) {
+        const kw = (r.keyword || '').trim().toLowerCase();
+        if (!kw) continue;
+        mergedMap.set(kw, { keyword: kw, category: (r.category || '').trim() });
+      }
+
+      for (const r of (cloudRules || [])) {
+        const kw = (r.keyword || '').trim().toLowerCase();
+        const cloudCat = (r.category || '').trim();
+        if (!kw || !cloudCat) continue;
+
+        if (!mergedMap.has(kw)) {
+          mergedMap.set(kw, { keyword: kw, category: cloudCat });
+          addedCount++;
+        } else {
+          const localCat = mergedMap.get(kw).category;
+          if (localCat !== cloudCat) {
+            conflicts.push({ keyword: kw, localCategory: localCat, cloudCategory: cloudCat });
+          }
+        }
+      }
+
+      return {
+        mergedRules: Array.from(mergedMap.values()),
+        addedCount,
+        conflicts
+      };
+    }
+
+    function hasLocalUnsavedEdits(monthKey, localText) {
+      ensureMetadataMaps();
+      const syncedText = appState.monthSyncedText[monthKey];
+      if (typeof syncedText === 'string') {
+        return syncedText !== localText;
+      }
+      const updatedMs = appState.monthUpdatedAt[monthKey] ? Date.parse(appState.monthUpdatedAt[monthKey]) : 0;
+      const syncedMs = appState.monthSyncedAt[monthKey] ? Date.parse(appState.monthSyncedAt[monthKey]) : 0;
+      if (updatedMs > 0 && updatedMs > syncedMs) return true;
+      return Boolean(localText && localText.trim() !== '' && localText !== SAMPLE_GENERIC_MONTH);
+    }
+
+    function buildSimpleLineDiff(localText, cloudText) {
+      const localSet = new Set((localText || '').split(/\r?\n/));
+      const cloudSet = new Set((cloudText || '').split(/\r?\n/));
+      const diffLines = [];
+
+      for (const line of localSet) {
+        if (!cloudSet.has(line) && line.trim() !== '') {
+          diffLines.push(`- [Local only] ${line}`);
+        }
+      }
+      for (const line of cloudSet) {
+        if (!localSet.has(line) && line.trim() !== '') {
+          diffLines.push(`+ [Cloud only] ${line}`);
+        }
+      }
+      return diffLines.length > 0 ? diffLines.join('\n') : '(Line ordering or blank lines differ)';
+    }
+
+    // Compare cloud month snapshot with local month before replacing raw_notes
+    function pullMergeMonth(monthKey, localText, cloudRow) {
+      if (!cloudRow) {
+        return { action: 'none', reason: 'No cloud snapshot found for this month.' };
+      }
+      const cloudText = cloudRow.raw_notes ?? '';
+      if (cloudText === localText) {
+        return { action: 'in_sync', cloudUpdatedAt: cloudRow.updated_at, cloudText };
+      }
+
+      const localUpdatedMs = appState.monthUpdatedAt[monthKey] ? Date.parse(appState.monthUpdatedAt[monthKey]) : 0;
+      const cloudUpdatedMs = cloudRow.updated_at ? Date.parse(cloudRow.updated_at) : 0;
+      const localDirty = hasLocalUnsavedEdits(monthKey, localText);
+
+      // Only auto-apply if cloud is strictly newer AND local has no unsaved edits
+      if (!localDirty && cloudUpdatedMs > localUpdatedMs) {
+        return {
+          action: 'prompt',
+          defaultChoice: 'cloud',
+          reason: 'Cloud version is newer than your local copy. Confirm to replace local raw notes.',
+          cloudUpdatedAt: cloudRow.updated_at,
+          cloudText,
+          localUpdatedAt: appState.monthUpdatedAt[monthKey] || null,
+          localText
+        };
+      }
+
+      const reason = localDirty
+        ? 'Both local (unsaved edits) and cloud have different content. Direct overwrite prevented.'
+        : 'Local and cloud raw notes differ. Choose which version to keep.';
+
+      return {
+        action: 'prompt',
+        defaultChoice: 'local',
+        reason,
+        cloudUpdatedAt: cloudRow.updated_at,
+        cloudText,
+        localUpdatedAt: appState.monthUpdatedAt[monthKey] || null,
+        localText
+      };
+    }
+
+    async function pullAndMergeFromCloud() {
+      if (!supabaseClient || !currentCloudUser) {
+        setCloudFeedback('Please sign in first.', 'error');
+        return;
+      }
+      ensureMetadataMaps();
+      const monthKey = appState.activeMonth;
+      const localText = document.getElementById('raw-notes-input').value;
+
+      setCloudFeedback('');
+      setCloudButtonsDisabled(true);
+      updateCloudSyncUI(true);
+      try {
+        const [monthRes, rulesRes] = await Promise.all([
+          supabaseClient
+            .from('finance_months')
+            .select('month_key, raw_notes, updated_at')
+            .eq('user_id', currentCloudUser.id)
+            .eq('month_key', monthKey)
+            .maybeSingle(),
+          supabaseClient
+            .from('category_rules')
+            .select('keyword, category')
+            .eq('user_id', currentCloudUser.id)
+        ]);
+
+        if (monthRes.error) throw monthRes.error;
+        if (rulesRes.error) throw rulesRes.error;
+
+        const ruleMerge = mergeCategoryRules(appState.customRules, rulesRes.data || []);
+        const monthMerge = pullMergeMonth(monthKey, localText, monthRes.data);
+
+        // If there are no conflicts and no month prompt needed, apply cleanly right away
+        if (ruleMerge.conflicts.length === 0 && monthMerge.action !== 'prompt') {
+          appState.customRules = ruleMerge.mergedRules;
+          if (monthMerge.action === 'in_sync') {
+            appState.monthSyncedAt[monthKey] = monthMerge.cloudUpdatedAt || new Date().toISOString();
+            appState.monthSyncedText[monthKey] = localText;
+          }
+          renderAll();
+          const summaryParts = [];
+          if (monthMerge.action === 'none') summaryParts.push('no cloud notes for this month');
+          else summaryParts.push('month notes already in sync');
+          summaryParts.push(ruleMerge.addedCount > 0 ? `${ruleMerge.addedCount} new rule(s) merged` : 'no new rules');
+          const msg = `Pull & Merge complete: ${summaryParts.join(', ')}.`;
+          setCloudFeedback(msg, 'success');
+          showToast(msg);
+          return;
+        }
+
+        pendingMergeState = { monthKey, monthMerge, ruleMerge };
+        openMergeReviewModal(pendingMergeState);
+      } catch (err) {
+        setCloudFeedback(err.message || 'Pull & Merge failed.', 'error');
+      } finally {
+        setCloudButtonsDisabled(false);
+        updateCloudSyncUI();
+      }
+    }
+
+    function openMergeReviewModal(state) {
+      const { monthKey, monthMerge, ruleMerge } = state;
+      const monthSection = document.getElementById('merge-month-section');
+      const rulesSection = document.getElementById('merge-rules-section');
+
+      if (monthMerge.action === 'prompt') {
+        monthSection.classList.remove('hidden');
+        document.getElementById('merge-month-title').textContent = monthKey;
+        document.getElementById('merge-month-reason').textContent = monthMerge.reason;
+
+        const localLines = (monthMerge.localText || '').split(/\r?\n/).length;
+        const cloudLines = (monthMerge.cloudText || '').split(/\r?\n/).length;
+        document.getElementById('merge-local-meta').textContent = `Updated: ${formatTimestampShort(monthMerge.localUpdatedAt)} • ${localLines} lines`;
+        document.getElementById('merge-cloud-meta').textContent = `Updated: ${formatTimestampShort(monthMerge.cloudUpdatedAt)} • ${cloudLines} lines`;
+
+        document.getElementById('merge-local-preview').textContent = monthMerge.localText || '(Empty)';
+        document.getElementById('merge-cloud-preview').textContent = monthMerge.cloudText || '(Empty)';
+        document.getElementById('merge-line-diff').textContent = buildSimpleLineDiff(monthMerge.localText, monthMerge.cloudText);
+
+        const defaultRadio = document.querySelector(`input[name="merge-month-choice"][value="${monthMerge.defaultChoice || 'local'}"]`);
+        if (defaultRadio) defaultRadio.checked = true;
+      } else {
+        monthSection.classList.add('hidden');
+      }
+
+      if (ruleMerge.conflicts.length > 0) {
+        rulesSection.classList.remove('hidden');
+        document.getElementById('merge-rules-summary').textContent = `${ruleMerge.addedCount} new cloud rule(s) will be added automatically. Resolve ${ruleMerge.conflicts.length} conflicting keyword(s) below:`;
+        const listEl = document.getElementById('merge-rules-conflict-list');
+        listEl.innerHTML = '';
+        ruleMerge.conflicts.forEach((c, idx) => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs';
+          row.innerHTML = `
+            <div class="font-mono font-semibold text-indigo-600 dark:text-indigo-400">"${escapeHtml(c.keyword)}"</div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px]">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="rule-conflict-${idx}" value="local" checked class="text-indigo-600 focus:ring-indigo-500" />
+                <span class="text-slate-700 dark:text-slate-200">Local: <strong>${escapeHtml(c.localCategory)}</strong></span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="rule-conflict-${idx}" value="cloud" class="text-indigo-600 focus:ring-indigo-500" />
+                <span class="text-slate-700 dark:text-slate-200">Cloud: <strong>${escapeHtml(c.cloudCategory)}</strong></span>
+              </label>
+            </div>
+          `;
+          listEl.appendChild(row);
+        });
+      } else {
+        rulesSection.classList.add('hidden');
+      }
+
+      document.getElementById('merge-review-modal-backdrop').classList.remove('hidden');
+    }
+
+    function setAllRuleChoices(choice) {
+      if (!pendingMergeState) return;
+      pendingMergeState.ruleMerge.conflicts.forEach((_c, idx) => {
+        const radio = document.querySelector(`input[name="rule-conflict-${idx}"][value="${choice}"]`);
+        if (radio) radio.checked = true;
+      });
+    }
+
+    function closeMergeReviewModal() {
+      document.getElementById('merge-review-modal-backdrop').classList.add('hidden');
+      pendingMergeState = null;
+    }
+
+    function applyMergeReview() {
+      if (!pendingMergeState) return;
+      ensureMetadataMaps();
+      const { monthKey, monthMerge, ruleMerge } = pendingMergeState;
+
+      // Apply merged category rules with conflict resolutions
+      const mergedMap = new Map();
+      ruleMerge.mergedRules.forEach(r => mergedMap.set(r.keyword, r.category));
+      ruleMerge.conflicts.forEach((c, idx) => {
+        const chosen = document.querySelector(`input[name="rule-conflict-${idx}"]:checked`)?.value || 'local';
+        mergedMap.set(c.keyword, chosen === 'cloud' ? c.cloudCategory : c.localCategory);
+      });
+      appState.customRules = Array.from(mergedMap.entries()).map(([keyword, category]) => ({ keyword, category }));
+
+      // Apply month choice
+      let monthMsg = 'Kept local notes';
+      if (monthMerge.action === 'prompt') {
+        const monthChoice = document.querySelector('input[name="merge-month-choice"]:checked')?.value || 'local';
+        if (monthChoice === 'cloud') {
+          appState.months[monthKey] = monthMerge.cloudText;
+          appState.monthUpdatedAt[monthKey] = monthMerge.cloudUpdatedAt || new Date().toISOString();
+          appState.monthSyncedAt[monthKey] = monthMerge.cloudUpdatedAt || new Date().toISOString();
+          appState.monthSyncedText[monthKey] = monthMerge.cloudText;
+          if (appState.activeMonth === monthKey) {
+            document.getElementById('raw-notes-input').value = monthMerge.cloudText;
+          }
+          monthMsg = 'Applied cloud notes';
+        }
+      }
+
+      closeMergeReviewModal();
+      renderAll();
+      updateCloudSyncUI();
+      const msg = `Merge applied: ${monthMsg}, ${ruleMerge.addedCount} new rule(s) added.`;
+      setCloudFeedback(msg, 'success');
+      showToast(msg);
+    }
+
+    async function saveToCloud() {
+      if (!supabaseClient || !currentCloudUser) {
+        setCloudFeedback('Please sign in first.', 'error');
+        return;
+      }
+      ensureMetadataMaps();
+      const monthKey = appState.activeMonth;
+      const rawNotes = document.getElementById('raw-notes-input').value;
+      const nowIso = new Date().toISOString();
+
+      setCloudFeedback('');
+      setCloudButtonsDisabled(true);
+      updateCloudSyncUI(true);
+      try {
+        const { error: monthError } = await supabaseClient
+          .from('finance_months')
+          .upsert(
+            {
+              user_id: currentCloudUser.id,
+              month_key: monthKey,
+              raw_notes: rawNotes,
+              updated_at: nowIso
+            },
+            { onConflict: 'user_id,month_key' }
+          );
+        if (monthError) throw monthError;
+
+        // Deduplicate custom rules by normalized keyword before upsert
+        const rulesMap = new Map();
+        for (const r of (appState.customRules || [])) {
+          const kw = (r.keyword || '').trim().toLowerCase();
+          const cat = (r.category || '').trim();
+          if (kw && cat) rulesMap.set(kw, cat);
+        }
+        const ruleRows = Array.from(rulesMap.entries()).map(([keyword, category]) => ({
+          user_id: currentCloudUser.id,
+          keyword,
+          category
+        }));
+
+        if (ruleRows.length > 0) {
+          const { error: rulesError } = await supabaseClient
+            .from('category_rules')
+            .upsert(ruleRows, { onConflict: 'user_id,keyword' });
+          if (rulesError) throw rulesError;
+        }
+
+        appState.monthUpdatedAt[monthKey] = nowIso;
+        appState.monthSyncedAt[monthKey] = nowIso;
+        appState.monthSyncedText[monthKey] = rawNotes;
+        saveStateToLocalStorage();
+
+        const msg = `Saved "${monthKey}" and ${ruleRows.length} rule(s) to cloud.`;
+        setCloudFeedback(msg, 'success');
+        showToast('Saved to cloud!');
+      } catch (err) {
+        setCloudFeedback(err.message || 'Save to cloud failed.', 'error');
+      } finally {
+        setCloudButtonsDisabled(false);
+        updateCloudSyncUI();
+      }
+    }
+
+    // =========================================================================
+    // 11. INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadStateFromLocalStorage();
+      ensureMetadataMaps();
+      applyTheme(appState.theme || 'light');
+      refreshMonthSelector();
+
+      const rawTextarea = document.getElementById('raw-notes-input');
+      rawTextarea.value = appState.months[appState.activeMonth] || SAMPLE_GENERIC_MONTH;
+      rawTextarea.addEventListener('input', renderAll);
+
+      renderAll();
+      isInitialized = true;
+      initCloudSync();
+    });
+  </script>
+</body>
+</html>
