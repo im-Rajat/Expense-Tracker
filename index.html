@@ -55,6 +55,23 @@
       border-bottom: 2px solid #818cf8;
       color: #818cf8;
     }
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 7px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+      touch-action: none;
+    }
+    .col-resizer:hover,
+    .col-resizer.resizing {
+      background: rgba(99, 102, 241, 0.55);
+    }
+    #entries-table th {
+      position: relative;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
@@ -340,21 +357,22 @@
               </div>
               <button type="button" id="empty-bin-btn" onclick="emptyRecycleBin()" class="hidden px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold transition">Empty Bin</button>
               <input type="text" id="entries-search" oninput="renderEntriesTable()" placeholder="Filter items..." class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="button" id="reset-col-widths-btn" onclick="resetEntryColumnWidths()" title="Reset column widths to default" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition whitespace-nowrap">Reset Widths</button>
             </div>
           </div>
           <div id="account-filter-pills" class="flex flex-wrap items-center gap-1.5"></div>
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
+          <table id="entries-table" class="w-full min-w-[720px] text-left border-collapse table-fixed">
             <thead>
               <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th class="py-3 px-4">Account</th>
-                <th class="py-3 px-4">Date</th>
-                <th class="py-3 px-4">Description</th>
-                <th class="py-3 px-4">Category (Blank if Unknown)</th>
-                <th class="py-3 px-4 text-right">Amount / Math</th>
-                <th class="py-3 px-4 text-center">Actions</th>
+                <th data-col-key="account" class="py-3 px-4" style="width: 19%">Account<span class="col-resizer" data-resize-for="account"></span></th>
+                <th data-col-key="date" class="py-3 px-4" style="width: 9%">Date<span class="col-resizer" data-resize-for="date"></span></th>
+                <th data-col-key="description" class="py-3 px-4" style="width: 28%">Description<span class="col-resizer" data-resize-for="description"></span></th>
+                <th data-col-key="category" class="py-3 px-4" style="width: 22%">Category<span class="col-resizer" data-resize-for="category"></span></th>
+                <th data-col-key="amount" class="py-3 px-4 text-right" style="width: 13%">Amount / Math<span class="col-resizer" data-resize-for="amount"></span></th>
+                <th data-col-key="actions" class="py-3 px-4 text-center" style="width: 9%">Actions</th>
               </tr>
             </thead>
             <tbody id="entries-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-xs sm:text-sm">
@@ -1682,6 +1700,7 @@ Total ⤵
               .map(s => `<option value="${escapeHtml(s)}" ${s === item.section ? 'selected' : ''}>${escapeHtml(s)}</option>`)
               .join('');
 
+            const currentStatus = item.isRefunded ? 'refunded' : item.isCredit ? 'credit' : item.isReturned ? 'returned' : 'normal';
             tr.innerHTML = `
               <td class="py-2 px-3">
                 <select id="edit-row-section" class="w-full rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 px-2 py-1 text-xs">
@@ -1691,8 +1710,14 @@ Total ⤵
               <td class="py-2 px-3">
                 <input type="text" id="edit-row-date" value="${escapeAttr(item.date)}" placeholder="Date" class="w-20 rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 px-2 py-1 text-xs" />
               </td>
-              <td class="py-2 px-3">
+              <td class="py-2 px-3 space-y-1.5">
                 <input type="text" id="edit-row-desc" value="${escapeAttr(item.description)}" class="w-full rounded-lg border border-indigo-400 bg-white dark:bg-slate-800 px-2 py-1 text-xs" />
+                <select id="edit-row-status" class="w-full sm:w-auto rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 px-2 py-0.5 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="normal" ${currentStatus === 'normal' ? 'selected' : ''}>Status: Normal</option>
+                  <option value="refunded" ${currentStatus === 'refunded' ? 'selected' : ''}>Status: Refunded (Money Back)</option>
+                  <option value="returned" ${currentStatus === 'returned' ? 'selected' : ''}>Status: Returned (Pending Refund)</option>
+                  <option value="credit" ${currentStatus === 'credit' ? 'selected' : ''}>Status: Credit / Top-Up</option>
+                </select>
               </td>
               <td class="py-2 px-3">
                 <div class="relative combo-wrapper" data-combo-type="category">
@@ -1777,9 +1802,11 @@ Total ⤵
 
       const rawTextarea = document.getElementById('raw-notes-input');
       const lines = rawTextarea.value.split(/\r?\n/);
-      const oldRawLine = lines[lineIndex] || '';
-      const statusTagMatch = oldRawLine.match(/\[(refunded|returned|credit)\]/i);
-      const statusTag = statusTagMatch ? ` [${statusTagMatch[1]}]` : '';
+      const selectedStatus = document.getElementById('edit-row-status')?.value || 'normal';
+      let statusTag = '';
+      if (selectedStatus === 'refunded') statusTag = ' [Refunded]';
+      else if (selectedStatus === 'returned') statusTag = ' [Returned]';
+      else if (selectedStatus === 'credit') statusTag = ' [Credit]';
 
       const updatedLine = newDate
         ? `- ${newAmt} | ${newDate} | ${newDesc}${statusTag}`
@@ -2977,7 +3004,7 @@ Total ⤵
             .from('user_settings')
             .select('key, value')
             .eq('user_id', currentCloudUser.id)
-            .in('key', ['category_overrides', 'splitwise_data'])
+            .in('key', ['category_overrides', 'splitwise_data', 'app_preferences'])
         ]);
 
         if (monthsRes.error) throw monthsRes.error;
@@ -3058,6 +3085,36 @@ Total ⤵
                 appState.splitwise.activeGroupId = appState.splitwise.groups[0].id;
               }
               swRenderAll();
+            } else if (row.key === 'app_preferences' && row.value && typeof row.value === 'object') {
+              const prefs = row.value;
+              if (Array.isArray(prefs.recycleBin)) {
+                ensureRecycleBin();
+                const localBinIds = new Set(appState.recycleBin.map(b => b.id));
+                for (const cb of prefs.recycleBin) {
+                  if (cb && cb.id && !localBinIds.has(cb.id)) {
+                    appState.recycleBin.push(cb);
+                  }
+                }
+                appState.recycleBin.sort((a, b) => new Date(b.deletedAt || 0) - new Date(a.deletedAt || 0));
+              }
+              if (prefs.theme === 'dark' || prefs.theme === 'light') {
+                appState.theme = prefs.theme;
+                applyTheme(prefs.theme);
+              }
+              if (prefs.outputMode === 'normal' || prefs.outputMode === 'calendar') {
+                appState.outputMode = prefs.outputMode;
+                if (typeof setOutputMode === 'function') setOutputMode(prefs.outputMode);
+              }
+              if (prefs.columnWidths && typeof prefs.columnWidths === 'object' && Object.keys(prefs.columnWidths).length > 0) {
+                appState.columnWidths = { ...(appState.columnWidths || {}), ...prefs.columnWidths };
+                if (typeof applyEntryColumnWidths === 'function') applyEntryColumnWidths();
+              }
+              if (prefs.activeMonth && Object.prototype.hasOwnProperty.call(appState.months, prefs.activeMonth)) {
+                appState.activeMonth = prefs.activeMonth;
+                const rawEl = document.getElementById('raw-notes-input');
+                if (rawEl) rawEl.value = appState.months[prefs.activeMonth] || '';
+                refreshMonthSelector();
+              }
             }
           }
         }
@@ -3290,9 +3347,10 @@ Total ⤵
           if (rulesError) throw rulesError;
         }
 
-        // 3. Upsert categoryOverrides & splitwise_data (graceful if user_settings table not created yet)
+        // 3. Upsert categoryOverrides, splitwise_data, and app_preferences (recycleBin, theme, outputMode, columnWidths, activeMonth)
         let overridesNote = '';
         swEnsureState();
+        ensureRecycleBin();
         const { error: settingsError } = await supabaseClient
           .from('user_settings')
           .upsert(
@@ -3308,12 +3366,24 @@ Total ⤵
                 key: 'splitwise_data',
                 value: appState.splitwise,
                 updated_at: nowIso
+              },
+              {
+                user_id: currentCloudUser.id,
+                key: 'app_preferences',
+                value: {
+                  recycleBin: appState.recycleBin || [],
+                  theme: appState.theme || 'light',
+                  outputMode: appState.outputMode || 'normal',
+                  columnWidths: appState.columnWidths || {},
+                  activeMonth: appState.activeMonth || ''
+                },
+                updated_at: nowIso
               }
             ],
             { onConflict: 'user_id,key' }
           );
         if (settingsError) {
-          overridesNote = ' (run user_settings SQL once to also sync overrides & Splitwise)';
+          overridesNote = ' (run user_settings SQL once to also sync overrides, Splitwise & preferences)';
         }
 
         for (const [mKey, rawNotes] of monthEntries) {
@@ -4212,6 +4282,85 @@ Total ⤵
         : `<div class="text-xs text-slate-400">No expenses yet.</div>`;
     }
 
+    // --- Resizable Table Columns (Saved to localStorage) ---
+    const DEFAULT_COL_WIDTHS = {
+      account: '19%',
+      date: '9%',
+      description: '28%',
+      category: '22%',
+      amount: '13%',
+      actions: '9%'
+    };
+
+    function applyEntryColumnWidths() {
+      const table = document.getElementById('entries-table');
+      if (!table) return;
+      const saved = (appState.columnWidths && typeof appState.columnWidths === 'object') ? appState.columnWidths : {};
+      const hasCustom = Object.keys(saved).length > 0;
+      table.querySelectorAll('thead th[data-col-key]').forEach(th => {
+        const key = th.dataset.colKey;
+        if (saved[key]) {
+          th.style.width = `${saved[key]}px`;
+        } else if (DEFAULT_COL_WIDTHS[key]) {
+          th.style.width = DEFAULT_COL_WIDTHS[key];
+        }
+      });
+      const resetBtn = document.getElementById('reset-col-widths-btn');
+      if (resetBtn) resetBtn.classList.toggle('hidden', !hasCustom);
+    }
+
+    function resetEntryColumnWidths() {
+      appState.columnWidths = {};
+      saveStateToLocalStorage();
+      applyEntryColumnWidths();
+      scheduleAutoSync();
+      showToast('Column widths reset');
+    }
+
+    function initResizableColumns() {
+      const table = document.getElementById('entries-table');
+      if (!table) return;
+      applyEntryColumnWidths();
+
+      table.querySelectorAll('.col-resizer').forEach(handle => {
+        handle.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          const colKey = handle.dataset.resizeFor;
+          const th = handle.closest('th');
+          if (!th || !colKey) return;
+
+          const startX = e.clientX;
+          const startWidth = th.getBoundingClientRect().width;
+          handle.classList.add('resizing');
+          handle.setPointerCapture(e.pointerId);
+
+          const onMove = (moveEvent) => {
+            const newWidth = Math.max(72, Math.round(startWidth + (moveEvent.clientX - startX)));
+            th.style.width = `${newWidth}px`;
+            if (!appState.columnWidths || typeof appState.columnWidths !== 'object') {
+              appState.columnWidths = {};
+            }
+            appState.columnWidths[colKey] = newWidth;
+          };
+
+          const onUp = () => {
+            handle.classList.remove('resizing');
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', onUp);
+            handle.removeEventListener('pointercancel', onUp);
+            saveStateToLocalStorage();
+            scheduleAutoSync();
+            const resetBtn = document.getElementById('reset-col-widths-btn');
+            if (resetBtn) resetBtn.classList.remove('hidden');
+          };
+
+          handle.addEventListener('pointermove', onMove);
+          handle.addEventListener('pointerup', onUp);
+          handle.addEventListener('pointercancel', onUp);
+        });
+      });
+    }
+
     // =========================================================================
     // 11. INITIALIZATION
     // =========================================================================
@@ -4227,6 +4376,7 @@ Total ⤵
       rawTextarea.addEventListener('input', renderAll);
 
       renderAll();
+      initResizableColumns();
       swRenderAll();
       isInitialized = true;
       initCloudSync();
