@@ -1,86 +1,70 @@
-# FinanceNotes
+# Getting Started with Create React App
 
-A **local-first, zero-build** personal finance notes parser and expense tracker built as a single `index.html` file — with optional **Supabase Auth + Postgres Cloud Sync**.
+This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
-Type plain-text monthly expense notes (with inline math like `450 + 150`), and FinanceNotes automatically parses, totals, categorizes, and visualizes everything in real time.
+## Available Scripts
 
-**Live App:** [https://im-rajat.github.io/Expense-Tracker/](https://im-rajat.github.io/Expense-Tracker/)
+In the project directory, you can run:
 
----
+### `npm start`
 
-## Features
+Runs the app in the development mode.\
+Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
 
-- **Single-File & Zero Build Step** — Open `index.html` directly in a browser or host it for free on GitHub Pages / Cloudflare Pages.
-- **Live Raw Notes Parser** — Paste or type expense notes per account (Cards, UPI, Cash, Bank, etc.) with inline math expressions, dates, descriptions, and refunded items.
-- **4 Organized Tabs**
-  1. **Raw Notes & Report** — Side-by-side raw editor and auto-formatted summary report.
-  2. **Quick Logger & Entries** — Form-based quick entry logger and editable structured table.
-  3. **Category Rules & Breakdown** — Keyword-based auto-categorization rules and category totals.
-  4. **Visual Summary** — Clean breakdown and KPI overview (Grand Total, Net Total excl. CC Bill Payments, Investments & Savings, Living/Operating Spend).
-- **Multi-Month Sheets & Custom Accounts** — Manage unlimited custom accounts/wallets and switch between monthly sheets.
-- **Export-Ready Output** — Toggle between **Standard** and **Google Calendar Plain-Text** output with one-click **Copy Output**.
-- **Offline-First & Private** — Works completely offline via `localStorage`, plus **JSON Backup / Restore** and **Share Standalone HTML**.
-- **Dark Mode** — Built-in light/dark theme toggle.
+The page will reload when you make changes.\
+You may also see any lint errors in the console.
 
----
+### `npm test`
 
-## Optional Cloud Sync (Supabase Free Tier)
+Launches the test runner in the interactive watch mode.\
+See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
 
-Cloud Sync is completely optional — when signed out or unconfigured, the app continues working offline with `localStorage`.
+### `npm run build`
 
-When connected via the **Cloud Sync** button in the top bar:
-- **Email/Password Auth** — Sign Up, Sign In, and Sign Out.
-- **Non-Destructive Merge Sync**
-  - **Category Rules (`category_rules`)**: Union merge by normalized lowercase keyword so local rules are never wiped. Conflicts prompt you to choose **Local** or **Cloud** (with *Keep All Local* / *Use All Cloud* shortcuts).
-  - **Monthly Notes (`finance_months`)**: Compares `updated_at` and local unsaved edits. When conflicts exist, opens a **Review Cloud Merge** modal with side-by-side previews, a line diff, and a **Download JSON Backup First** button instead of blindly overwriting.
-- **Row Level Security (RLS)** — All tables enforce `auth.uid() = user_id`, so each user can only access their own data.
+Builds the app for production to the `build` folder.\
+It correctly bundles React in production mode and optimizes the build for the best performance.
 
----
+The build is minified and the filenames include the hashes.\
+Your app is ready to be deployed!
 
-## Example Note Format
+See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
 
-```text
-Payments | December 2026
+### `npm run eject`
 
-Primary Credit Card ⤵
-- 250 | 1 Dec | Coffee & Sandwich +
-- 1,200 | 2 Dec | Electricity Bill +
+**Note: this is a one-way operation. Once you `eject`, you can't go back!**
 
-UPI / Digital Wallet ⤵
-- 450 + 150 | 3 Dec | Groceries & Fruits
-- 350 | 4 Dec | Metro Card Recharge
-```
+If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
 
-> Both the pipe format (`- ₹250 | 1 Dec | Coffee & Sandwich +`) and legacy parentheses format (`- 250 (1 Dec, Coffee & Sandwich) +`) are supported automatically. `₹` / `Rs.` symbols in amounts are handled automatically.
+Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
 
----
+You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
 
-## Project Structure
+## Learn More
 
-```text
-index.html        # Complete standalone FinanceNotes app (UI + parser + Supabase sync)
-sql/schema.sql    # Supabase Postgres schema & RLS policies
-README.md         # Documentation & setup guide
-```
+You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
 
-> **Branch Note:** The legacy React + Firebase version of `Expense-Tracker` is archived on the `old-expense-tracker` branch.
+To learn React, check out the [React documentation](https://reactjs.org/).
 
----
+### Code Splitting
 
-## Self-Hosting Setup
+This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
 
-1. **Create a free Supabase project** at [supabase.com](https://supabase.com).
-2. **Run the schema**: Open **SQL Editor → New query**, paste [`sql/schema.sql`](sql/schema.sql), and click **Run**.
-3. **Add your public keys** in `index.html`:
-   ```js
-   const SUPABASE_URL = 'https://<your-project>.supabase.co';
-   const SUPABASE_ANON_KEY = '<your-publishable-or-anon-key>';
-   ```
-   > Only use your **Publishable (`sb_publishable_...`) / `anon`** key in frontend code — never expose your `secret` / `service_role` key or database password.
-4. **Configure Auth URLs**: In **Supabase → Authentication → URL Configuration**, add your live site URL to **Site URL** and **Redirect URLs**.
-5. **Deploy**: Enable **GitHub Pages** (`Settings → Pages → Deploy from a branch → main / (root)`) or host on Cloudflare Pages.
+### Analyzing the Bundle Size
 
-### Free-Tier Tips
-- Supabase Free Tier limits built-in confirmation emails (~2/hour). For personal apps, you can either disable **Confirm email** or add your user directly under **Authentication → Users → Add user** (*Auto Confirm User*).
-- Once your personal account is created, consider turning off **Allow new users to sign up** under **Authentication → Sign In / Providers**.
-- Periodically use the in-app **Backup (JSON)** button to keep an offline copy of your data.
+This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+
+### Making a Progressive Web App
+
+This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+
+### Advanced Configuration
+
+This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+
+### Deployment
+
+This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+
+### `npm run build` fails to minify
+
+This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
