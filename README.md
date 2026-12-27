@@ -43,13 +43,15 @@ When connected via the **Cloud Sync** button in the top bar:
 Payments | December 2026
 
 Primary Credit Card ⤵
-- 250 (1 Dec, Coffee & Sandwich) +
-- 1,200 (2 Dec, Electricity Bill) +
+- 250 | 1 Dec | Coffee & Sandwich +
+- 1,200 | 2 Dec | Electricity Bill +
 
 UPI / Digital Wallet ⤵
-- 450 + 150 (3 Dec, Groceries & Fruits)
-- 350 (4 Dec, Metro Card Recharge)
+- 450 + 150 | 3 Dec | Groceries & Fruits
+- 350 | 4 Dec | Metro Card Recharge
 ```
+
+> Both the pipe format (`- ₹250 | 1 Dec | Coffee & Sandwich +`) and legacy parentheses format (`- 250 (1 Dec, Coffee & Sandwich) +`) are supported automatically. `₹` / `Rs.` symbols in amounts are handled automatically.
 
 ---
 
