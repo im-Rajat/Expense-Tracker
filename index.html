@@ -329,14 +329,25 @@
 
       <!-- Structured Entries Table with Inline Editing -->
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Parsed Line Items (Fully Editable)</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Edit any entry inline, assign categories to blank items, or delete rows. Syncs directly with Raw Notes.</p>
+        <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">Parsed Line Items (Fully Editable)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Edit any entry inline, filter by account, or restore deleted rows from the Recycle Bin.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
+                <button type="button" id="entries-view-btn" onclick="setEntriesViewMode('entries')" class="px-3 py-1 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition">Entries</button>
+                <button type="button" id="bin-view-btn" onclick="setEntriesViewMode('bin')" class="px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition inline-flex items-center gap-1.5">
+                  Recycle Bin
+                  <span id="bin-count-badge" class="hidden px-1.5 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold">0</span>
+                </button>
+              </div>
+              <button type="button" id="empty-bin-btn" onclick="emptyRecycleBin()" class="hidden px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold transition">Empty Bin</button>
+              <input type="text" id="entries-search" oninput="renderEntriesTable()" placeholder="Filter items..." class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
           </div>
-          <div class="flex items-center gap-2">
-            <input type="text" id="entries-search" oninput="renderEntriesTable()" placeholder="Filter items..." class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          </div>
+          <div id="account-filter-pills" class="flex flex-wrap items-center gap-1.5"></div>
         </div>
 
         <div class="overflow-x-auto">
@@ -667,6 +678,7 @@ Total ⤵
       monthSyncedText: {},  // key: monthName -> raw_notes snapshot at last sync
       categoryOverrides: {}, // key: normalized description -> category string ("" means explicitly blank)
       customRules: [],
+      recycleBin: [],
       outputMode: 'normal', // 'normal' | 'calendar'
       theme: 'light'
     };
@@ -1314,10 +1326,123 @@ Total ⤵
       badge.className = 'text-[10px] font-semibold text-indigo-600 dark:text-indigo-400';
     }
 
+    let activeAccountFilter = 'ALL';
+    let entriesViewMode = 'entries'; // 'entries' | 'bin'
+
+    function ensureRecycleBin() {
+      if (!Array.isArray(appState.recycleBin)) appState.recycleBin = [];
+    }
+
+    function setEntriesViewMode(mode) {
+      entriesViewMode = mode === 'bin' ? 'bin' : 'entries';
+      renderEntriesTable();
+    }
+
+    function setAccountFilter(accountName) {
+      activeAccountFilter = accountName || 'ALL';
+      renderEntriesTable();
+    }
+
+    function renderAccountFilterPills() {
+      const container = document.getElementById('account-filter-pills');
+      if (!container) return;
+      ensureRecycleBin();
+
+      const accounts = entriesViewMode === 'bin'
+        ? Array.from(new Set(appState.recycleBin.map(b => b.section).filter(Boolean)))
+        : (currentParsedData ? currentParsedData.sections.map(s => s.name) : []);
+
+      if (activeAccountFilter !== 'ALL' && !accounts.includes(activeAccountFilter)) {
+        activeAccountFilter = 'ALL';
+      }
+
+      const pills = ['ALL', ...accounts];
+      container.innerHTML = '';
+      pills.forEach(name => {
+        const isActive = activeAccountFilter === name;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = name === 'ALL' ? 'All Accounts' : name;
+        btn.className = isActive
+          ? 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-600 text-white shadow-sm transition'
+          : 'px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition';
+        btn.onclick = () => setAccountFilter(name);
+        container.appendChild(btn);
+      });
+    }
+
+    function updateEntriesViewToggleUI() {
+      ensureRecycleBin();
+      const entriesBtn = document.getElementById('entries-view-btn');
+      const binBtn = document.getElementById('bin-view-btn');
+      const badge = document.getElementById('bin-count-badge');
+      const emptyBtn = document.getElementById('empty-bin-btn');
+      if (!entriesBtn || !binBtn) return;
+
+      const count = appState.recycleBin.length;
+      if (badge) {
+        badge.textContent = count;
+        badge.classList.toggle('hidden', count === 0);
+      }
+      if (entriesViewMode === 'bin') {
+        entriesBtn.className = 'px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+        binBtn.className = 'px-3 py-1 rounded-lg bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm transition inline-flex items-center gap-1.5';
+        if (emptyBtn) emptyBtn.classList.toggle('hidden', count === 0);
+      } else {
+        entriesBtn.className = 'px-3 py-1 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm transition';
+        binBtn.className = 'px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition inline-flex items-center gap-1.5';
+        if (emptyBtn) emptyBtn.classList.add('hidden');
+      }
+    }
+
     function renderEntriesTable() {
+      ensureRecycleBin();
+      updateEntriesViewToggleUI();
+      renderAccountFilterPills();
+
       const tbody = document.getElementById('entries-table-body');
       const searchVal = (document.getElementById('entries-search').value || '').toLowerCase();
       tbody.innerHTML = '';
+
+      if (entriesViewMode === 'bin') {
+        const filteredBin = appState.recycleBin
+          .map((item, idx) => ({ item, idx }))
+          .filter(({ item }) => {
+            if (activeAccountFilter !== 'ALL' && item.section !== activeAccountFilter) return false;
+            if (!searchVal) return true;
+            return (
+              (item.description || '').toLowerCase().includes(searchVal) ||
+              (item.section || '').toLowerCase().includes(searchVal) ||
+              (item.monthKey || '').toLowerCase().includes(searchVal)
+            );
+          });
+
+        if (filteredBin.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-500 dark:text-slate-400">Recycle Bin is empty. Deleted entries will appear here so you can restore them anytime.</td></tr>`;
+          return;
+        }
+
+        filteredBin.forEach(({ item, idx }) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition';
+          tr.innerHTML = `
+            <td class="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">${escapeHtml(item.section || '-')}</td>
+            <td class="py-2.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">${escapeHtml(item.date || '-')}</td>
+            <td class="py-2.5 px-4 text-slate-900 dark:text-slate-100">
+              <div class="font-medium">${escapeHtml(item.description || item.rawLine)}</div>
+              <div class="text-[10px] text-slate-400">Month: ${escapeHtml(item.monthKey || '-')} • Deleted ${formatTimestampShort(item.deletedAt)}</div>
+            </td>
+            <td class="py-2.5 px-4 text-[11px] text-slate-400 font-mono truncate max-w-[180px]">${escapeHtml(item.rawLine || '')}</td>
+            <td class="py-2.5 px-4 text-right font-mono font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">${formatINR(item.amount || 0)}</td>
+            <td class="py-2.5 px-4 text-center whitespace-nowrap space-x-1">
+              <button type="button" onclick="restoreFromBin(${idx})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition">Restore</button>
+              <button type="button" onclick="permanentlyDeleteFromBin(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-950 hover:bg-rose-200 dark:hover:bg-rose-900 text-rose-700 dark:text-rose-300 text-[11px] font-semibold transition">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+        return;
+      }
 
       if (!currentParsedData) return;
 
@@ -1325,6 +1450,7 @@ Total ⤵
       let rowCount = 0;
 
       for (const sec of currentParsedData.sections) {
+        if (activeAccountFilter !== 'ALL' && sec.name !== activeAccountFilter) continue;
         for (const item of sec.items) {
           if (
             searchVal &&
@@ -1435,11 +1561,15 @@ Total ⤵
         return;
       }
 
-      const insideParen = newDate ? `${newDate}, ${newDesc}` : newDesc;
-      const updatedLine = `- ${newAmt} (${insideParen})`;
-
       const rawTextarea = document.getElementById('raw-notes-input');
       const lines = rawTextarea.value.split(/\r?\n/);
+      const oldRawLine = lines[lineIndex] || '';
+      const statusTagMatch = oldRawLine.match(/\[(refunded|returned)\]/i);
+      const statusTag = statusTagMatch ? ` [${statusTagMatch[1]}]` : '';
+
+      const updatedLine = newDate
+        ? `- ${newAmt} | ${newDate} | ${newDesc}${statusTag}`
+        : `- ${newAmt} | ${newDesc}${statusTag}`;
 
       if (newSection === oldSection) {
         lines[lineIndex] = updatedLine;
@@ -1453,6 +1583,7 @@ Total ⤵
       editingLineIndex = null;
       rawTextarea.value = lines.join('\n');
       renderAll();
+      scheduleAutoSync();
       showToast('Entry updated');
     }
 
@@ -1746,20 +1877,93 @@ Total ⤵
     }
 
     function deleteRawLine(lineIndex) {
+      ensureRecycleBin();
       const rawTextarea = document.getElementById('raw-notes-input');
       const lines = rawTextarea.value.split(/\r?\n/);
       if (lineIndex >= 0 && lineIndex < lines.length) {
+        const rawLine = lines[lineIndex];
+        let matchedItem = null;
+        if (currentParsedData) {
+          for (const sec of currentParsedData.sections) {
+            const found = sec.items.find(it => it.lineIndex === lineIndex);
+            if (found) {
+              matchedItem = found;
+              break;
+            }
+          }
+        }
+        appState.recycleBin.unshift({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          monthKey: appState.activeMonth,
+          section: matchedItem ? matchedItem.section : 'General',
+          rawLine,
+          description: matchedItem ? matchedItem.description : rawLine.replace(/^-\s*/, ''),
+          date: matchedItem ? matchedItem.date : '',
+          amount: matchedItem ? matchedItem.netAmount : 0,
+          deletedAt: new Date().toISOString()
+        });
         lines.splice(lineIndex, 1);
         rawTextarea.value = lines.join('\n');
         renderAll();
-        showToast('Entry removed');
+        scheduleAutoSync();
+        showToast('Moved to Recycle Bin');
       }
+    }
+
+    function restoreFromBin(index) {
+      ensureRecycleBin();
+      const entry = appState.recycleBin[index];
+      if (!entry) return;
+
+      const targetMonth = entry.monthKey && Object.prototype.hasOwnProperty.call(appState.months, entry.monthKey)
+        ? entry.monthKey
+        : appState.activeMonth;
+
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const sourceText = targetMonth === appState.activeMonth
+        ? rawTextarea.value
+        : (appState.months[targetMonth] || '');
+      const lines = sourceText.split(/\r?\n/);
+      insertBulletIntoLines(lines, entry.section || 'General', entry.rawLine);
+      const updatedText = lines.join('\n');
+
+      appState.months[targetMonth] = updatedText;
+      if (appState.monthUpdatedAt) appState.monthUpdatedAt[targetMonth] = new Date().toISOString();
+      if (targetMonth === appState.activeMonth) {
+        rawTextarea.value = updatedText;
+      }
+
+      appState.recycleBin.splice(index, 1);
+      renderAll();
+      scheduleAutoSync();
+      showToast(`Restored to ${entry.section || 'notes'} (${targetMonth})`);
+    }
+
+    function permanentlyDeleteFromBin(index) {
+      ensureRecycleBin();
+      if (index < 0 || index >= appState.recycleBin.length) return;
+      appState.recycleBin.splice(index, 1);
+      saveStateToLocalStorage();
+      renderEntriesTable();
+      scheduleAutoSync();
+      showToast('Permanently deleted');
+    }
+
+    function emptyRecycleBin() {
+      ensureRecycleBin();
+      if (appState.recycleBin.length === 0) return;
+      appState.recycleBin = [];
+      saveStateToLocalStorage();
+      renderEntriesTable();
+      scheduleAutoSync();
+      showToast('Recycle Bin emptied');
     }
 
     function overrideItemCategory(description, newCategory) {
       const key = description.toLowerCase().trim();
       appState.categoryOverrides[key] = newCategory.trim();
       renderAll();
+      scheduleAutoSync();
       showToast(newCategory.trim() ? `Assigned category "${newCategory.trim()}"` : 'Cleared category to blank');
     }
 
@@ -1773,12 +1977,14 @@ Total ⤵
       document.getElementById('rule-keyword').value = '';
       document.getElementById('rule-category').value = '';
       renderAll();
+      scheduleAutoSync();
       showToast(`Saved rule: "${kw}" -> ${cat}`);
     }
 
     function deleteCustomRule(index) {
       appState.customRules.splice(index, 1);
       renderAll();
+      scheduleAutoSync();
       showToast('Removed custom rule');
     }
 
