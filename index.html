@@ -72,11 +72,8 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">FinanceNotes</h1>
-            <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-              Free & Shareable
-            </span>
           </div>
-          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Daily Expense Logger, Deterministic Note Parser & Calendar Exporter</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Personal Expense Tracker, Group Splitter &amp; Notes Sync</p>
         </div>
       </div>
 
@@ -152,20 +149,17 @@
   <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 flex-1 flex flex-col">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 mb-5">
       <nav class="flex gap-1 sm:gap-4 overflow-x-auto" aria-label="Workspace Views">
-        <button onclick="switchTab('parser')" id="tab-btn-parser" class="tab-active px-3 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition">
-          1. Raw Notes & Report
-        </button>
-        <button onclick="switchTab('quicklog')" id="tab-btn-quicklog" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
-          2. Quick Logger & Entries
-        </button>
-        <button onclick="switchTab('categories')" id="tab-btn-categories" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
-          3. Category Rules & Breakdown
+        <button onclick="switchTab('quicklog')" id="tab-btn-quicklog" class="tab-active px-3 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition">
+          Expenses
         </button>
         <button onclick="switchTab('analytics')" id="tab-btn-analytics" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
-          4. Visual Summary
+          Summary
         </button>
         <button onclick="switchTab('splitwise')" id="tab-btn-splitwise" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
-          5. Splitwise / Groups
+          Splitwise
+        </button>
+        <button onclick="switchTab('parser')" id="tab-btn-parser" class="px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+          Notes &amp; Export
         </button>
       </nav>
       <!-- Mobile Backup Buttons -->
@@ -179,7 +173,7 @@
     </div>
 
     <!-- TAB 1: RAW NOTES PARSER & FORMATTED OUTPUT -->
-    <div id="view-parser" class="grid grid-cols-1 lg:grid-cols-2 gap-5 flex-1">
+    <div id="view-parser" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5 flex-1">
       <!-- Left Column: Raw Notes Input -->
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
@@ -252,7 +246,7 @@
     </div>
 
     <!-- TAB 2: QUICK LOGGER & STRUCTURED ENTRIES -->
-    <div id="view-quicklog" class="hidden space-y-5">
+    <div id="view-quicklog" class="space-y-5">
       <!-- Quick Add Form -->
       <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -316,8 +310,8 @@
               <label class="text-xs font-medium text-slate-600 dark:text-slate-400">Status:</label>
               <select id="ql-status" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <option value="normal">Normal</option>
-                <option value="refunded">[Refunded]</option>
-                <option value="returned">[Returned]</option>
+                <option value="refunded">Refunded (Money Back)</option>
+                <option value="returned">Returned (Pending Refund)</option>
               </select>
             </div>
             <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
@@ -430,6 +424,13 @@
         <h2 class="text-base font-bold text-slate-900 dark:text-white mb-1">Category Share Breakdown</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Where your money went this month by expense category.</p>
         <div id="category-bars-container" class="space-y-3.5"></div>
+      </div>
+
+      <!-- Collapsible Auto-Category Rules & Detailed Breakdown Toggle -->
+      <div class="lg:col-span-2 flex justify-center pt-1">
+        <button type="button" id="toggle-rules-panel-btn" onclick="toggleCategoryRulesPanel()" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition">
+          ⚙ Show Auto-Category Rules &amp; Detailed Breakdown
+        </button>
       </div>
     </div>
 
@@ -1082,7 +1083,8 @@ Total ⤵
             }
 
             const grossAmount = evaluateMathExpression(exprPart);
-            const isRefunded = /\[(refunded|returned)\]/i.test(contentAfterDash);
+            const isRefunded = /\[refunded\]/i.test(contentAfterDash);
+            const isReturned = /\[returned\]/i.test(contentAfterDash);
 
             let cashBackOffset = 0;
             const outsideBrackets = restPart.replace(/\[[^\]]*\]/g, '');
@@ -1091,6 +1093,8 @@ Total ⤵
               cashBackOffset = parseFloat(paidBackMatch[1]) || 0;
             }
 
+            // Refunded = money received back (excluded from spend)
+            // Returned = product sent back, refund NOT received yet (still counts in spend)
             const netAmount = isRefunded ? 0 : Math.max(0, Math.round((grossAmount - cashBackOffset) * 100) / 100);
 
             if (isRefunded) {
@@ -1131,6 +1135,7 @@ Total ⤵
               cashBackOffset,
               netAmount,
               isRefunded,
+              isReturned,
               date: dateStr,
               description: descStr,
               category
@@ -1702,7 +1707,8 @@ Total ⤵
               <td class="py-2.5 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">${escapeHtml(item.date || '-')}</td>
               <td class="py-2.5 px-4 text-slate-900 dark:text-slate-100">
                 <div class="font-medium">${escapeHtml(item.description)}</div>
-                ${item.isRefunded ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Refunded / Excluded</span>' : ''}
+                ${item.isRefunded ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-semibold">Refunded · Excluded</span>' : ''}
+                ${!item.isRefunded && item.isReturned ? '<span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-semibold">Returned · Pending Refund</span>' : ''}
               </td>
               <td class="py-2.5 px-4">
                 <div class="relative combo-wrapper w-48" data-combo-type="category" data-row-desc="${escapeAttr(item.description)}">
@@ -1884,8 +1890,25 @@ Total ⤵
     // =========================================================================
     // 7. USER INTERACTIONS & HELPERS
     // =========================================================================
+    let isRulesPanelOpen = false;
+
+    function toggleCategoryRulesPanel() {
+      isRulesPanelOpen = !isRulesPanelOpen;
+      const catView = document.getElementById('view-categories');
+      const btn = document.getElementById('toggle-rules-panel-btn');
+      if (catView) {
+        catView.classList.toggle('hidden', !isRulesPanelOpen);
+        if (isRulesPanelOpen) catView.classList.add('mt-5');
+      }
+      if (btn) {
+        btn.textContent = isRulesPanelOpen
+          ? 'Hide Auto-Category Rules & Detailed Breakdown'
+          : '⚙ Show Auto-Category Rules & Detailed Breakdown';
+      }
+    }
+
     function switchTab(tabName) {
-      const views = ['parser', 'quicklog', 'categories', 'analytics', 'splitwise'];
+      const views = ['quicklog', 'analytics', 'splitwise', 'parser'];
       views.forEach(v => {
         const viewEl = document.getElementById(`view-${v}`);
         const btnEl = document.getElementById(`tab-btn-${v}`);
@@ -1906,6 +1929,14 @@ Total ⤵
           }
         }
       });
+      const catView = document.getElementById('view-categories');
+      if (catView) {
+        if (tabName === 'analytics' && isRulesPanelOpen) {
+          catView.classList.remove('hidden');
+        } else {
+          catView.classList.add('hidden');
+        }
+      }
     }
 
     function setOutputMode(mode) {
