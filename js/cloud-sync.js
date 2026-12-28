@@ -196,10 +196,29 @@
     }
 
     function setCloudButtonsDisabled(disabled) {
-      ['cloud-signin-btn', 'cloud-signup-btn', 'cloud-sync-now-btn'].forEach(id => {
+      ['cloud-signin-btn', 'cloud-signup-btn', 'cloud-google-btn', 'cloud-sync-now-btn'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.disabled = disabled;
       });
+    }
+
+    async function handleCloudGoogleSignIn() {
+      if (!supabaseClient) return;
+      setCloudFeedback('');
+      setCloudButtonsDisabled(true);
+      updateCloudSyncUI(true);
+      try {
+        const redirectTo = `${window.location.origin}${window.location.pathname}`;
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo }
+        });
+        if (error) throw error;
+      } catch (err) {
+        setCloudFeedback(err.message || 'Google sign-in failed.', 'error');
+        setCloudButtonsDisabled(false);
+        updateCloudSyncUI();
+      }
     }
 
     async function handleCloudSignIn(e) {
