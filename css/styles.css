@@ -38,3 +38,15 @@
     #entries-table th {
       position: relative;
     }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @media (max-width: 767px) {
+      body {
+        padding-bottom: 4.5rem;
+      }
+    }

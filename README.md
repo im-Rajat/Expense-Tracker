@@ -94,8 +94,6 @@ sql/schema.sql      # Supabase Postgres schema & RLS policies (includes user_set
 README.md           # Documentation & setup guide
 ```
 
-> **Branch Note:** The legacy React + Firebase version is preserved on the `old-expense-tracker` branch.
-
 ---
 
 ## Self-Hosting Setup

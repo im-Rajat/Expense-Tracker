@@ -297,8 +297,10 @@
       renderAccountFilterPills();
 
       const tbody = document.getElementById('entries-table-body');
+      const mobileList = document.getElementById('entries-mobile-list');
       const searchVal = (document.getElementById('entries-search').value || '').toLowerCase();
       tbody.innerHTML = '';
+      if (mobileList) mobileList.innerHTML = '';
 
       if (entriesViewMode === 'bin') {
         const filteredBin = appState.recycleBin
@@ -315,6 +317,7 @@
 
         if (filteredBin.length === 0) {
           tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-500 dark:text-slate-400">Recycle Bin is empty. Deleted entries will appear here so you can restore them anytime.</td></tr>`;
+          if (mobileList) mobileList.innerHTML = `<div class="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">Recycle Bin is empty.</div>`;
           return;
         }
 
@@ -336,6 +339,25 @@
             </td>
           `;
           tbody.appendChild(tr);
+
+          if (mobileList) {
+            const card = document.createElement('div');
+            card.className = 'p-3.5 space-y-1.5';
+            card.innerHTML = `
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-semibold text-xs text-slate-900 dark:text-white leading-snug">${escapeHtml(item.description || item.rawLine)}</div>
+                <div class="font-mono font-semibold text-xs text-slate-500 shrink-0">${formatINR(item.amount || 0)}</div>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span class="truncate">${escapeHtml(item.section || '-')} • ${escapeHtml(item.monthKey || '-')}</span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="restoreFromBin(${idx})" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold">Restore</button>
+                  <button type="button" onclick="permanentlyDeleteFromBin(${idx})" class="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-semibold">Delete</button>
+                </div>
+              </div>
+            `;
+            mobileList.appendChild(card);
+          }
         });
         return;
       }
@@ -436,12 +458,129 @@
             `;
           }
           tbody.appendChild(tr);
+
+          if (mobileList) {
+            const card = document.createElement('div');
+            card.className = 'p-3.5 space-y-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
+            const badgeHtml = item.isRefunded
+              ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-semibold">Refunded</span>'
+              : item.isCredit
+              ? '<span class="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300 text-[10px] font-semibold">Credit</span>'
+              : item.isReturned
+              ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-semibold">Returned</span>'
+              : (item.category ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px]">${escapeHtml(item.category)}</span>` : '');
+            const amtClass = item.isRefunded
+              ? 'line-through text-slate-400'
+              : item.isCredit
+              ? 'text-cyan-700 dark:text-cyan-400'
+              : 'text-slate-900 dark:text-white';
+            const amtText = item.isCredit ? `+${formatINR(item.grossAmount)}` : formatINR(item.netAmount);
+            card.innerHTML = `
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-semibold text-[13px] text-slate-900 dark:text-white leading-snug">${escapeHtml(item.description)}</div>
+                <div class="font-mono font-bold text-[13px] ${amtClass} shrink-0">${amtText}</div>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  <span class="truncate max-w-[140px]">${escapeHtml(item.section)}</span>
+                  ${item.date ? `<span>• ${escapeHtml(item.date)}</span>` : ''}
+                  ${badgeHtml}
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="openMobileEditModal(${item.lineIndex})" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 text-[11px] font-semibold">Edit</button>
+                  <button type="button" onclick="deleteRawLine(${item.lineIndex})" class="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-[11px] font-semibold">Del</button>
+                </div>
+              </div>
+            `;
+            mobileList.appendChild(card);
+          }
         }
       }
 
       if (rowCount === 0) {
         tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-500 dark:text-slate-400">No entries found. Add a daily expense above or paste notes in Tab 1.</td></tr>`;
+        if (mobileList) mobileList.innerHTML = `<div class="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">No entries yet. Tap <strong>+ Add Expense</strong> above to start!</div>`;
       }
+    }
+
+    function toggleMobileQuickAdd() {
+      const card = document.getElementById('quickadd-card');
+      const btn = document.getElementById('mobile-quickadd-toggle');
+      if (!card) return;
+      const willShow = card.classList.contains('hidden');
+      card.classList.toggle('hidden', !willShow);
+      if (btn) btn.innerHTML = willShow ? '<span>− Hide Add Form</span>' : '<span>+ Add Expense</span>';
+      if (willShow) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    let mobileEditingState = null;
+
+    function openMobileEditModal(lineIndex) {
+      if (!currentParsedData) return;
+      let target = null;
+      for (const sec of currentParsedData.sections) {
+        const found = sec.items.find(it => it.lineIndex === lineIndex);
+        if (found) { target = found; break; }
+      }
+      if (!target) return;
+      mobileEditingState = { lineIndex, oldSection: target.section };
+
+      const secSel = document.getElementById('mob-edit-section');
+      secSel.innerHTML = currentParsedData.sections.map(s =>
+        `<option value="${escapeAttr(s.name)}" ${s.name === target.section ? 'selected' : ''}>${escapeHtml(s.name)}</option>`
+      ).join('');
+      document.getElementById('mob-edit-amount').value = target.exprPart || '';
+      document.getElementById('mob-edit-date').value = target.date || '';
+      document.getElementById('mob-edit-desc').value = target.description || '';
+      document.getElementById('mob-edit-cat').value = target.category || '';
+      document.getElementById('mob-edit-status').value = target.isRefunded ? 'refunded' : target.isCredit ? 'credit' : target.isReturned ? 'returned' : 'normal';
+      document.getElementById('mobile-edit-modal').classList.remove('hidden');
+    }
+
+    function closeMobileEditModal() {
+      document.getElementById('mobile-edit-modal').classList.add('hidden');
+      mobileEditingState = null;
+    }
+
+    function saveMobileEdit() {
+      if (!mobileEditingState) return;
+      const { lineIndex, oldSection } = mobileEditingState;
+      const newSection = document.getElementById('mob-edit-section').value.trim();
+      const newDate = document.getElementById('mob-edit-date').value.trim();
+      const newDesc = document.getElementById('mob-edit-desc').value.trim();
+      const newCat = document.getElementById('mob-edit-cat').value.trim();
+      const newAmt = document.getElementById('mob-edit-amount').value.trim();
+      const status = document.getElementById('mob-edit-status').value;
+
+      if (!newDesc || !newAmt) {
+        showToast('Description and amount are required.');
+        return;
+      }
+
+      let statusTag = '';
+      if (status === 'refunded') statusTag = ' [Refunded]';
+      else if (status === 'returned') statusTag = ' [Returned]';
+      else if (status === 'credit') statusTag = ' [Credit]';
+
+      const updatedLine = newDate
+        ? `- ${newAmt} | ${newDate} | ${newDesc}${statusTag}`
+        : `- ${newAmt} | ${newDesc}${statusTag}`;
+
+      const rawTextarea = document.getElementById('raw-notes-input');
+      const lines = rawTextarea.value.split(/\r?\n/);
+      if (newSection === oldSection) {
+        lines[lineIndex] = updatedLine;
+      } else {
+        lines.splice(lineIndex, 1);
+        insertBulletIntoLines(lines, newSection, updatedLine);
+      }
+
+      appState.categoryOverrides[newDesc.toLowerCase().trim()] = newCat;
+      rawTextarea.value = lines.join('\n');
+      closeMobileEditModal();
+      renderAll();
+      scheduleAutoSync();
+      showToast('Entry updated');
     }
 
     function startInlineRowEdit(lineIndex) {
@@ -631,6 +770,14 @@
           } else {
             btnEl.classList.remove('tab-active');
             btnEl.classList.add('text-slate-500', 'dark:text-slate-400', 'hover:text-slate-800', 'dark:hover:text-slate-200');
+          }
+        }
+        const mobBtn = document.getElementById(`mob-tab-${v}`);
+        if (mobBtn) {
+          if (v === tabName) {
+            mobBtn.className = 'flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 transition';
+          } else {
+            mobBtn.className = 'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 transition';
           }
         }
       });
