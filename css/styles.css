@@ -50,3 +50,10 @@
         padding-bottom: 4.5rem;
       }
     }
+    .dark select {
+      color-scheme: dark;
+    }
+    .dark select option {
+      background-color: #0f172a;
+      color: #e2e8f0;
+    }
