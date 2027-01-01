@@ -161,7 +161,16 @@
             let restPart = '';
             let dateStr = '';
             let descStr = '';
-            const isPipeFormat = contentAfterDash.includes('|');
+            const pipeIdx = contentAfterDash.indexOf('|');
+            const firstParenIdx = contentAfterDash.indexOf('(');
+            const firstBracketIdx = contentAfterDash.indexOf('[');
+            let firstOpenIdx = -1;
+            if (firstParenIdx !== -1 && firstBracketIdx !== -1) firstOpenIdx = Math.min(firstParenIdx, firstBracketIdx);
+            else if (firstParenIdx !== -1) firstOpenIdx = firstParenIdx;
+            else if (firstBracketIdx !== -1) firstOpenIdx = firstBracketIdx;
+            // Only treat as pipe format when '|' appears BEFORE any '(' or '['
+            // so '|' inside descriptions like "(6 Dec, Dahi | Home)" stays intact.
+            const isPipeFormat = pipeIdx !== -1 && (firstOpenIdx === -1 || pipeIdx < firstOpenIdx);
 
             if (isPipeFormat) {
               const parts = contentAfterDash.split('|').map(p => p.trim()).filter(p => p !== '');
