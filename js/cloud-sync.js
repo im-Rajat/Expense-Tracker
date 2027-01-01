@@ -656,6 +656,7 @@
         addedMonthsCount = 0,
         addedOverridesCount = 0
       } = pendingMergeState;
+      let shouldPushLocal = Boolean(pendingMergeState.shouldPushLocal);
 
       // Apply merged category rules with conflict resolutions (only on first pass when conflicts exist)
       if (ruleMerge && (ruleMerge.conflicts.length > 0 || ruleMerge.addedCount > 0)) {
@@ -663,6 +664,7 @@
         ruleMerge.mergedRules.forEach(r => mergedMap.set(r.keyword, r.category));
         ruleMerge.conflicts.forEach((c, idx) => {
           const chosen = document.querySelector(`input[name="rule-conflict-${idx}"]:checked`)?.value || 'local';
+          if (chosen === 'local') shouldPushLocal = true;
           mergedMap.set(c.keyword, chosen === 'cloud' ? c.cloudCategory : c.localCategory);
         });
         appState.customRules = Array.from(mergedMap.entries()).map(([keyword, category]) => ({ keyword, category }));
@@ -681,6 +683,10 @@
             document.getElementById('raw-notes-input').value = monthMerge.cloudText;
           }
           monthMsg = `Applied cloud "${monthKey}"`;
+        } else {
+          // User explicitly chose Local -> push local version to cloud so conflict doesn't reappear on refresh
+          appState.monthUpdatedAt[monthKey] = new Date().toISOString();
+          shouldPushLocal = true;
         }
       }
 
@@ -693,6 +699,7 @@
           remainingConflicts: remainingConflicts.slice(1),
           addedMonthsCount,
           addedOverridesCount,
+          shouldPushLocal,
           ruleMerge: { mergedRules: appState.customRules, addedCount: 0, conflicts: [] }
         };
         refreshMonthSelector();
@@ -706,6 +713,11 @@
       refreshMonthSelector();
       renderAll();
       updateCloudSyncUI();
+
+      // Persist resolved local choices straight to Supabase so the modal stops reappearing
+      if (shouldPushLocal && supabaseClient && currentCloudUser) {
+        saveToCloud({ silent: true });
+      }
       const extra = [];
       if (addedMonthsCount > 0) extra.push(`${addedMonthsCount} new month(s) added`);
       if (ruleMerge && ruleMerge.addedCount > 0) extra.push(`${ruleMerge.addedCount} new rule(s)`);
