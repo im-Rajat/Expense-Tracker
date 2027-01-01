@@ -645,7 +645,7 @@
       pendingMergeState = null;
     }
 
-    function applyMergeReview() {
+    async function applyMergeReview() {
       if (!pendingMergeState) return;
       ensureMetadataMaps();
       const {
@@ -716,7 +716,8 @@
 
       // Persist resolved local choices straight to Supabase so the modal stops reappearing
       if (shouldPushLocal && supabaseClient && currentCloudUser) {
-        saveToCloud({ silent: true });
+        await saveToCloud({ silent: false });
+        return;
       }
       const extra = [];
       if (addedMonthsCount > 0) extra.push(`${addedMonthsCount} new month(s) added`);
